@@ -9,11 +9,13 @@ import { InvoicesService } from '../invoices/services/invoices.service';
 import { LeadsService } from '../leads/services/leads.service';
 import { LeadDetectionService } from '../leads/services/lead-detection.service';
 import { NotificationsService } from '../notifications/services/notifications.service';
+import { AIModule } from '../ai/ai.module';
 
 @Module({
   imports: [
     ConfigModule,
     TypeOrmModule.forFeature([Invoice, InvoiceItem, Lead, LeadInteraction]),
+    AIModule,
   ],
   controllers: [WebhooksController],
   providers: [

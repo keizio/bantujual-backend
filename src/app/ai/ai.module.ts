@@ -20,6 +20,7 @@ import { QueueConfig, AI_QUEUE_NAME } from './queues/queue.config';
           host: configService.get<string>('REDIS_HOST') || 'localhost',
           port: parseInt(configService.get<string>('REDIS_PORT') || '6379'),
           password: configService.get<string>('REDIS_PASSWORD') || undefined,
+          username: configService.get<string>('REDIS_USERNAME') || undefined,
         },
       }),
     }),

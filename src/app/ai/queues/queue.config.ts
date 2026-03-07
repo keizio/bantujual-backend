@@ -14,6 +14,7 @@ export class QueueConfig {
         host: this.configService.get<string>('REDIS_HOST') || 'localhost',
         port: parseInt(this.configService.get<string>('REDIS_PORT') || '6379'),
         password: this.configService.get<string>('REDIS_PASSWORD') || undefined,
+        username: this.configService.get<string>('REDIS_USERNAME') || undefined,
       },
       defaultJobOptions: {
         attempts: 3,
