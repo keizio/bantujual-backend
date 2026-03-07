@@ -4,7 +4,14 @@ import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import { AppModule } from './app.module';
 
 async function bootstrap() {
-  const app = (await NestFactory.create(AppModule)) as any;
+  const app = await NestFactory.create(AppModule, {
+    bodyParser: true,
+    rawBody: true,
+    cors: {
+      allowedHeaders: '*',
+      origin: '*',
+    },
+  });
 
   app.useGlobalPipes(
     new ValidationPipe({
@@ -41,7 +48,10 @@ async function bootstrap() {
     .build();
 
   const document = SwaggerModule.createDocument(app, config);
-  SwaggerModule.setup('api', app, document);
+  SwaggerModule.setup('docs', app, document, {
+    jsonDocumentUrl: 'docs/json',
+    yamlDocumentUrl: 'docs/yaml',
+  });
 
   await app.listen(process.env.PORT ?? 3000);
 }
