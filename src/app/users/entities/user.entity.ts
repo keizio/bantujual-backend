@@ -15,7 +15,7 @@ export class User {
   @Column({ unique: true })
   email: string;
 
-  @Column()
+  @Column({ nullable: true })
   passwordHash: string;
 
   @Column()
@@ -41,6 +41,15 @@ export class User {
 
   @Column({ nullable: true })
   preferredPaymentProvider: 'stripe' | 'xendit' | 'midtrans';
+
+  @Column({ nullable: true })
+  googleId: string;
+
+  @Column({ nullable: true })
+  resetPasswordToken: string;
+
+  @Column({ nullable: true })
+  resetPasswordExpires: Date;
 
   @Column({ type: 'jsonb', nullable: true })
   preferences: {

@@ -3,148 +3,185 @@ import {
   Post,
   Body,
   Headers,
-  Req,
   HttpCode,
   HttpStatus,
+  Logger,
+  UnauthorizedException,
 } from '@nestjs/common';
-import type { Request } from 'express';
+import {
+  ApiTags,
+  ApiOperation,
+  ApiResponse,
+  ApiHeaders,
+} from '@nestjs/swagger';
+import { WebhooksService } from '../services/webhooks.service';
+import {
+  StripeInvoice,
+  StripeSubscription,
+  StripeCheckoutSession,
+  XenditPayment,
+  MidtransTransaction,
+  InstagramWebhookPayload,
+  WhatsAppWebhookPayload,
+  TwitterWebhookPayload,
+} from '../../../common/interfaces/webhook.interface';
 
+interface StripeWebhookBody {
+  type: string;
+  data: {
+    object: StripeInvoice | StripeSubscription | StripeCheckoutSession;
+  };
+}
+
+interface XenditWebhookBody extends XenditPayment {
+  type: string;
+}
+
+@ApiTags('Webhooks')
 @Controller('webhooks')
 export class WebhooksController {
+  private readonly logger = new Logger(WebhooksController.name);
+
+  constructor(private readonly webhooksService: WebhooksService) {}
+
   @Post('stripe')
   @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Handle Stripe webhook events' })
+  @ApiResponse({ status: 200, description: 'Webhook processed' })
+  @ApiHeaders([{ name: 'stripe-signature', description: 'Stripe signature' }])
   async handleStripeWebhook(
-    @Req() req: Request,
     @Headers('stripe-signature') signature: string,
-    @Body() body: any,
+    @Body() body: unknown,
   ) {
-    const event = body;
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+    const parsedBody =
+      typeof body === 'string' ? JSON.parse(body) : (body as StripeWebhookBody);
+    const payload = JSON.stringify(parsedBody);
+    const isValid = this.webhooksService.verifyStripeSignature(
+      payload,
+      signature,
+    );
 
-    switch (event.type) {
-      case 'invoice.paid':
-        await this.handleInvoicePaid(event.data.object);
-        break;
-      case 'invoice.payment_failed':
-        await this.handlePaymentFailed(event.data.object);
-        break;
-      case 'customer.subscription.created':
-        await this.handleSubscriptionCreated(event.data.object);
-        break;
-      case 'customer.subscription.deleted':
-        await this.handleSubscriptionDeleted(event.data.object);
-        break;
+    if (!isValid) {
+      this.logger.warn('Invalid Stripe webhook signature');
+      throw new UnauthorizedException('Invalid Stripe signature');
     }
+
+    const event = parsedBody as StripeWebhookBody;
+    await this.webhooksService.handleStripeWebhook(
+      event.type,
+      event.data.object,
+    );
 
     return { received: true };
   }
 
   @Post('xendit')
   @HttpCode(HttpStatus.OK)
-  async handleXenditWebhook(@Body() body: any) {
-    switch (body.type) {
-      case 'payment.paid':
-        await this.handlePaymentPaid(body);
-        break;
-      case 'payment.failed':
-        await this.handlePaymentFailed(body);
-        break;
-      case 'payment.expired':
-        await this.handlePaymentExpired(body);
-        break;
+  @ApiOperation({ summary: 'Handle Xendit webhook events' })
+  @ApiResponse({ status: 200, description: 'Webhook processed' })
+  async handleXenditWebhook(
+    @Headers('x-callback-token') callbackToken: string,
+    @Body() body: unknown,
+  ) {
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+    const parsedBody =
+      typeof body === 'string' ? JSON.parse(body) : (body as XenditWebhookBody);
+    const payload = JSON.stringify(parsedBody);
+    const isValid = this.webhooksService.verifyXenditSignature(
+      payload,
+      callbackToken,
+    );
+
+    if (!isValid) {
+      this.logger.warn('Invalid Xendit webhook signature');
+      throw new UnauthorizedException('Invalid Xendit signature');
     }
+
+    const webhookBody = parsedBody as XenditWebhookBody;
+    await this.webhooksService.handleXenditWebhook(
+      webhookBody.type,
+      webhookBody,
+    );
 
     return { received: true };
   }
 
   @Post('midtrans')
   @HttpCode(HttpStatus.OK)
-  async handleMidtransWebhook(@Body() body: any) {
-    const { transaction_status, order_id } = body;
+  @ApiOperation({ summary: 'Handle Midtrans webhook events' })
+  @ApiResponse({ status: 200, description: 'Webhook processed' })
+  async handleMidtransWebhook(
+    @Headers('x-midtrans-signature') signature: string,
+    @Body() body: unknown,
+  ) {
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+    const parsedBody =
+      typeof body === 'string'
+        ? JSON.parse(body)
+        : (body as MidtransTransaction);
+    const payload = JSON.stringify(parsedBody);
+    const isValid = this.webhooksService.verifyMidtransSignature(
+      payload,
+      signature,
+    );
 
-    switch (transaction_status) {
-      case 'capture':
-      case 'settlement':
-        await this.handlePaymentPaid(body);
-        break;
-      case 'deny':
-      case 'expire':
-        await this.handlePaymentFailed(body);
-        break;
-      case 'pending':
-        await this.handlePaymentPending(body);
-        break;
+    if (!isValid) {
+      this.logger.warn('Invalid Midtrans webhook signature');
+      throw new UnauthorizedException('Invalid Midtrans signature');
     }
+
+    const webhookBody = parsedBody as MidtransTransaction;
+    await this.webhooksService.handleMidtransWebhook(webhookBody);
 
     return { received: true };
   }
 
   @Post('social/instagram')
   @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Handle Instagram webhook events' })
+  @ApiResponse({ status: 200, description: 'Webhook processed' })
   async handleInstagramWebhook(@Body() payload: any) {
-    for (const entry of payload.entry || []) {
-      for (const message of entry.messaging || []) {
-        await this.processSocialMessage('instagram', message);
-      }
-    }
+    const webhookPayload = payload as InstagramWebhookPayload;
+    await this.webhooksService.handleInstagramWebhook(webhookPayload);
     return { success: true };
   }
 
   @Post('social/whatsapp')
   @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Handle WhatsApp webhook events' })
+  @ApiResponse({ status: 200, description: 'Webhook processed' })
   async handleWhatsAppWebhook(@Body() payload: any) {
-    for (const entry of payload.entry || []) {
-      for (const change of entry.changes || []) {
-        const message = change.value?.messages?.[0];
-        if (message) {
-          await this.processSocialMessage('whatsapp', message);
-        }
-      }
-    }
+    const webhookPayload = payload as WhatsAppWebhookPayload;
+    await this.webhooksService.handleWhatsAppWebhook(webhookPayload);
     return { success: true };
   }
 
   @Post('social/twitter')
   @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Handle Twitter webhook events' })
+  @ApiResponse({ status: 200, description: 'Webhook processed' })
   async handleTwitterWebhook(@Body() payload: any) {
-    for (const tweet of payload.tweet_create_events || []) {
-      await this.processTwitterMessage(tweet);
-    }
+    const webhookPayload = payload as TwitterWebhookPayload;
+    await this.webhooksService.handleTwitterWebhook(webhookPayload);
     return { success: true };
   }
 
-  private async handleInvoicePaid(invoice: any) {
-    console.log('Invoice paid:', invoice.id);
+  @Post('social/facebook')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Handle Facebook webhook events' })
+  @ApiResponse({ status: 200, description: 'Webhook processed' })
+  handleFacebookWebhook(@Body() payload: unknown) {
+    this.logger.log('Facebook webhook received:', JSON.stringify(payload));
+    return { success: true };
   }
 
-  private async handlePaymentFailed(data: any) {
-    console.log('Payment failed:', data.id || data.order_id);
-  }
-
-  private async handlePaymentPaid(data: any) {
-    console.log('Payment paid:', data.id || data.order_id);
-  }
-
-  private async handlePaymentExpired(data: any) {
-    console.log('Payment expired:', data.id || data.order_id);
-  }
-
-  private async handlePaymentPending(data: any) {
-    console.log('Payment pending:', data.id || data.order_id);
-  }
-
-  private async handleSubscriptionCreated(subscription: any) {
-    console.log('Subscription created:', subscription.id);
-  }
-
-  private async handleSubscriptionDeleted(subscription: any) {
-    console.log('Subscription deleted:', subscription.id);
-  }
-
-  private async processSocialMessage(platform: string, message: any) {
-    console.log(`Processing ${platform} message:`, message);
-  }
-
-  private async processTwitterMessage(tweet: any) {
-    console.log('Processing tweet:', tweet.id_str);
+  @Post('social/tiktok')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Handle TikTok webhook events' })
+  @ApiResponse({ status: 200, description: 'Webhook processed' })
+  handleTikTokWebhook(@Body() payload: unknown) {
+    this.logger.log('TikTok webhook received:', JSON.stringify(payload));
+    return { success: true };
   }
 }

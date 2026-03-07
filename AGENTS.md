@@ -1,6 +1,6 @@
 # AGENTS.md - Development Guidelines for Agentic Coding
 
-This file provides guidelines for agentic coding agents working on the bantujual-backend (Bright Flow) project.
+This file provides guidelines for agentic coding agents working on the bantujual-backend (Chat Nota) project.
 
 ---
 
@@ -310,8 +310,15 @@ export class UserService {
     /analytics          # Analytics & reporting
     /settings           # User settings
     /ai                 # AI/ML services
+      /interfaces       # AI type definitions
+      /providers        # AI provider implementations
+      /queues           # Bull queue processing
     /webhooks           # Webhook handlers
+      /controllers      # Webhook endpoints
+      /services         # Webhook business logic
     /notifications      # Notification system
+      /services
+      /channels         # Email, Push, SMS
   /common               # Shared utilities
     /decorators
     /filters
@@ -319,6 +326,7 @@ export class UserService {
     /guards
     /pipes
     /constants
+    /interfaces
   /config               # Configuration
 ```
 
@@ -334,6 +342,20 @@ PORT=3000
 DATABASE_URL=postgresql://user:password@localhost:5432/brightflow
 JWT_SECRET=your-secret
 JWT_EXPIRES_IN=7d
+
+# Redis (for Bull queue)
+REDIS_HOST=localhost
+REDIS_PORT=6379
+REDIS_PASSWORD=
+
+# AI Providers
+OPENAI_API_KEY=
+ANTHROPIC_API_KEY=
+GEMINI_API_KEY=
+DEEPSEEK_API_KEY=
+DEEPSEEK_BASE_URL=https://api.deepseek.com
+DEFAULT_AI_PROVIDER=openai
+USE_AI_QUEUE=false
 ```
 
 Use `@nestjs/config` for environment variables:
@@ -399,7 +421,8 @@ Follow conventional commits:
 - [x] Settings management
 - [x] Webhook handlers
 - [x] Notification system
-- [ ] Queue processing (Bull + Redis)
+- [x] Queue processing (Bull + Redis)
+- [x] AI services with multiple providers
 - [x] API documentation (Swagger)
 - [x] Docker configuration
 - [ ] Unit tests
@@ -407,7 +430,144 @@ Follow conventional commits:
 
 ---
 
-## 9. Useful Commands
+## 9. AI Module
+
+### Supported Providers
+
+- **OpenAI** - GPT-4o (`openai`)
+- **Claude** - Claude 3.5 Sonnet (`claude`)
+- **Gemini** - Gemini 1.5 Pro (`gemini`)
+- **DeepSeek** - DeepSeek Chat (`deepseek`)
+
+### AI Service Usage
+
+```typescript
+import { AIService } from './app/ai/services/ai.service';
+import { AIProvider } from './app/ai/interfaces/ai.interface';
+
+constructor(private aiService: AIService) {}
+
+// Get active provider
+const provider = this.aiService.getActiveProvider();
+
+// Check provider status
+const status = this.aiService.getProviderStatus();
+
+// Generate with specific provider
+const response = await this.aiService.generateWithSpecificProvider(
+  AIProvider.CLAUDE,
+  { prompt: 'Your prompt', temperature: 0.7 }
+);
+```
+
+### AI Queue Processing
+
+```typescript
+import { AIQueueService } from './app/ai/queues/ai-queue.service';
+
+constructor(private aiQueueService: AIQueueService) {}
+
+// Add lead analysis job to queue
+const job = await this.aiQueueService.addAnalysisJob(messageText, { priority: 1 });
+
+// Add translation job
+await this.aiQueueService.addTranslationJob(text, 'en');
+
+// Add sentiment analysis
+await this.aiQueueService.addSentimentJob(text);
+
+// Add intent classification
+await this.aiQueueService.addIntentClassificationJob(text);
+
+// Add entity extraction
+await this.aiQueueService.addEntityExtractionJob(text);
+
+// Get queue stats
+const stats = await this.aiQueueService.getQueueStats();
+```
+
+### Settings - AI Provider Configuration
+
+The AI provider can be configured per user in settings:
+
+```typescript
+// Settings entity ai field
+ai: {
+  confidenceThreshold: number;
+  autoReply: boolean;
+  autoCreateLead: boolean;
+  sentimentAnalysis: boolean;
+  activeProvider: string;        // 'openai' | 'claude' | 'gemini' | 'deepseek'
+  fallbackProviders: string[];   // ['claude', 'gemini', 'deepseek']
+}
+```
+
+### Environment Variables
+
+```env
+# AI Providers (at least one required)
+OPENAI_API_KEY=sk-...
+ANTHROPIC_API_KEY=sk-ant-...
+GEMINI_API_KEY=...
+DEEPSEEK_API_KEY=...
+DEEPSEEK_BASE_URL=https://api.deepseek.com
+
+# Configuration
+DEFAULT_AI_PROVIDER=openai
+USE_AI_QUEUE=false  # Set to true to enable Bull queue processing
+```
+
+---
+
+## 10. Webhook Handlers
+
+### Payment Provider Webhooks
+
+| Endpoint                  | Provider | Events                                                                           |
+| ------------------------- | -------- | -------------------------------------------------------------------------------- |
+| `POST /webhooks/stripe`   | Stripe   | invoice.paid, invoice.payment_failed, subscription.created, subscription.deleted |
+| `POST /webhooks/xendit`   | Xendit   | payment.paid, payment.failed, payment.expired, payment.pending                   |
+| `POST /webhooks/midtrans` | Midtrans | capture, settlement, deny, expire, pending, cancel                               |
+
+### Social Platform Webhooks
+
+| Endpoint                          | Platform  | Description                         |
+| --------------------------------- | --------- | ----------------------------------- |
+| `POST /webhooks/social/instagram` | Instagram | Process incoming Instagram messages |
+| `POST /webhooks/social/whatsapp`  | WhatsApp  | Process incoming WhatsApp messages  |
+| `POST /webhooks/social/twitter`   | Twitter   | Process incoming tweets             |
+| `POST /webhooks/social/facebook`  | Facebook  | Placeholder                         |
+| `POST /webhooks/social/tiktok`    | TikTok    | Placeholder                         |
+
+### Webhook Processing Flow
+
+```typescript
+// In WebhooksController - payment webhooks
+async handleStripeWebhook(@Body() body: any, @Headers('stripe-signature') signature: string) {
+  const isValid = this.webhooksService.verifyStripeSignature(JSON.stringify(body), signature);
+  if (!isValid) {
+    throw new UnauthorizedException('Invalid signature');
+  }
+  await this.webhooksService.handleStripeWebhook(event.type, event.data.object);
+}
+
+// In WebhooksController - social webhooks
+async handleInstagramWebhook(@Body() payload: any) {
+  await this.webhooksService.handleInstagramWebhook(payload);
+}
+```
+
+### Webhook Features
+
+- Signature verification for Stripe, Xendit, Midtrans
+- Automatic invoice status updates on payment confirmation
+- User notifications for payment events
+- AI-powered lead detection for social platform messages
+- Support for Facebook and TikTok webhooks (placeholder)
+
+---
+
+## 11. Useful Commands
 
 ```bash
 # Generate a new resource (NestJS CLI)
@@ -427,4 +587,7 @@ nest g guard auth/guards/jwt-auth
 
 # Generate an interceptor
 nest g interceptor common/interceptors/logging
+
+# Generate a provider (for AI providers)
+nest g provider ai/providers/openai
 ```

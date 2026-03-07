@@ -48,6 +48,8 @@ export class Settings {
     autoReply: boolean;
     autoCreateLead: boolean;
     sentimentAnalysis: boolean;
+    activeProvider: string;
+    fallbackProviders: string[];
   };
 
   @Column({ type: 'jsonb' })

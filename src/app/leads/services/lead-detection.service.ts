@@ -1,4 +1,7 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { AIQueueService } from '../../ai/queues/ai-queue.service';
+import { AIService } from '../../ai/services/ai.service';
 
 interface AuthorInfo {
   id: string;
@@ -33,17 +36,56 @@ interface LeadAnalysisResult {
 
 @Injectable()
 export class LeadDetectionService {
+  private readonly logger = new Logger(LeadDetectionService.name);
+  private useAIQueue: boolean;
+
+  constructor(
+    private configService: ConfigService,
+    private aiQueueService: AIQueueService,
+    private aiService: AIService,
+  ) {
+    this.useAIQueue = this.configService.get<boolean>('USE_AI_QUEUE') ?? false;
+  }
+
   async processMessage(
     platform: string,
     message: string,
     authorInfo: AuthorInfo,
   ): Promise<LeadAnalysisResult> {
+    if (this.useAIQueue) {
+      return this.processWithAIQueue(message);
+    }
+
+    return this.processLocally(message);
+  }
+
+  private async processWithAIQueue(
+    message: string,
+  ): Promise<LeadAnalysisResult> {
+    try {
+      await this.aiQueueService.addAnalysisJob(message);
+
+      return {
+        intent: 'general',
+        confidence: 0.5,
+        extractedData: {},
+        sentiment: { score: 0, label: 'neutral' },
+        isSpam: false,
+        recommendation: 'general',
+      };
+    } catch (error) {
+      this.logger.error(`Error processing with AI queue: ${error.message}`);
+      return this.processLocally(message);
+    }
+  }
+
+  private async processLocally(message: string): Promise<LeadAnalysisResult> {
     const translated = await this.translateMessage(message);
     const sentiment = await this.analyzeSentiment(translated.text);
     const intent = await this.classifyIntent(translated.text);
     const entities = await this.extractEntities(translated.text);
     const confidence = this.calculateConfidence(sentiment, intent, entities);
-    const isSpam = await this.checkSpam(platform, authorInfo);
+    const isSpam = await this.checkSpam('unknown', { id: 'unknown' });
 
     return {
       intent: intent.type,

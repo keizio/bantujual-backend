@@ -1,8 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { AppController } from './app.controller';
-import { AppService } from './app.service';
 import { AuthModule } from './app/auth/auth.module';
 import { UsersModule } from './app/users/users.module';
 import { InvoicesModule } from './app/invoices/invoices.module';
@@ -12,6 +10,8 @@ import { AnalyticsModule } from './app/analytics/analytics.module';
 import { IntegrationsModule } from './app/integrations/integrations.module';
 import { WebhooksModule } from './app/webhooks/webhooks.module';
 import { NotificationsModule } from './app/notifications/notifications.module';
+import { AIModule } from './app/ai/ai.module';
+import { MailModule } from './app/mail/mail.module';
 
 @Module({
   imports: [
@@ -43,8 +43,10 @@ import { NotificationsModule } from './app/notifications/notifications.module';
     IntegrationsModule,
     WebhooksModule,
     NotificationsModule,
+    AIModule,
+    MailModule,
   ],
-  controllers: [AppController],
-  providers: [AppService],
+  controllers: [],
+  providers: [],
 })
 export class AppModule {}

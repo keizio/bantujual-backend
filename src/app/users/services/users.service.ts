@@ -24,6 +24,59 @@ export class UsersService {
     return this.userRepository.findOne({ where: { email } });
   }
 
+  async findByGoogleId(googleId: string): Promise<User | null> {
+    return this.userRepository.findOne({ where: { googleId } });
+  }
+
+  async create(data: {
+    email: string;
+    passwordHash?: string;
+    firstName: string;
+    lastName: string;
+    googleId?: string;
+  }): Promise<User> {
+    const user = this.userRepository.create({
+      email: data.email,
+      passwordHash: data.passwordHash,
+      firstName: data.firstName,
+      lastName: data.lastName,
+      googleId: data.googleId,
+      emailVerifiedAt: data.googleId ? new Date() : undefined,
+    });
+    return this.userRepository.save(user);
+  }
+
+  async updateLastLogin(userId: string): Promise<void> {
+    await this.userRepository.update(userId, { lastLoginAt: new Date() });
+  }
+
+  async setPasswordResetToken(
+    userId: string,
+    token: string,
+    expires: Date,
+  ): Promise<void> {
+    await this.userRepository.update(userId, {
+      resetPasswordToken: token,
+      resetPasswordExpires: expires,
+    });
+  }
+
+  async findByResetToken(token: string): Promise<User | null> {
+    return this.userRepository.findOne({
+      where: {
+        resetPasswordToken: token,
+      },
+    });
+  }
+
+  async resetPassword(userId: string, newPasswordHash: string): Promise<void> {
+    await this.userRepository.update(userId, {
+      passwordHash: newPasswordHash,
+      resetPasswordToken: undefined,
+      resetPasswordExpires: undefined,
+    });
+  }
+
   async getProfile(userId: string): Promise<User> {
     const user = await this.findById(userId);
     if (!user) {

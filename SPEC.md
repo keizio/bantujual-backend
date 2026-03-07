@@ -1,8 +1,8 @@
 # BACKEND_SPEC.md - NestJS Backend Specification
 
-## Bright Flow - AI-Powered Social Commerce Platform
+## Chat Nota - AI-Powered Social Commerce Platform
 
-This document specifies the backend architecture, API design, and technical requirements for the Bright Flow platform using NestJS.
+This document specifies the backend architecture, API design, and technical requirements for the Chat Nota platform using NestJS.
 
 ---
 
@@ -1102,7 +1102,7 @@ export class LeadProcessingProcessor {
 // config/swagger.config.ts
 
 export const swaggerConfig = new DocumentBuilder()
-  .setTitle('Bright Flow API')
+  .setTitle('Chat Nota API')
   .setDescription('AI-powered Social Commerce Platform API')
   .setVersion('1.0')
   .addBearerAuth(

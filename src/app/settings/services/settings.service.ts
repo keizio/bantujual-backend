@@ -125,6 +125,8 @@ export class SettingsService {
         autoReply: false,
         autoCreateLead: true,
         sentimentAnalysis: true,
+        activeProvider: 'openai',
+        fallbackProviders: ['claude', 'gemini', 'deepseek'],
       },
       notifications: {
         newLead: true,

@@ -15,7 +15,7 @@ async function bootstrap() {
   );
 
   const config = new DocumentBuilder()
-    .setTitle('Bright Flow API')
+    .setTitle('Chat Nota API')
     .setDescription('AI-powered Social Commerce Platform API')
     .setVersion('1.0')
     .addBearerAuth(
@@ -36,6 +36,8 @@ async function bootstrap() {
     .addTag('Integrations', 'Third-party integrations')
     .addTag('Analytics', 'Analytics and insights')
     .addTag('Settings', 'User settings')
+    .addTag('Notifications', 'Notification system')
+    .addTag('Webhooks', 'Webhook handlers')
     .build();
 
   const document = SwaggerModule.createDocument(app, config);

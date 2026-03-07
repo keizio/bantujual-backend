@@ -174,4 +174,58 @@ export class InvoicesService {
     const number = (count + 1).toString().padStart(4, '0');
     return `${prefix}-${year}-${number}`;
   }
+
+  async findByExternalId(
+    externalId: string,
+    provider: string,
+  ): Promise<Invoice | null> {
+    const invoices = await this.invoiceRepository.find();
+    return (
+      invoices.find(
+        (inv) => inv.metadata?.[`${provider}ExternalId`] === externalId,
+      ) || null
+    );
+  }
+
+  async findByStripeInvoiceId(
+    stripeInvoiceId: string,
+  ): Promise<Invoice | null> {
+    const invoices = await this.invoiceRepository.find();
+    return (
+      invoices.find(
+        (inv) => inv.metadata?.stripeInvoiceId === stripeInvoiceId,
+      ) || null
+    );
+  }
+
+  async findByXenditExternalId(
+    xenditExternalId: string,
+  ): Promise<Invoice | null> {
+    const invoices = await this.invoiceRepository.find();
+    return (
+      invoices.find(
+        (inv) => inv.metadata?.xenditExternalId === xenditExternalId,
+      ) || null
+    );
+  }
+
+  async findByMidtransOrderId(
+    midtransOrderId: string,
+  ): Promise<Invoice | null> {
+    const invoices = await this.invoiceRepository.find();
+    return (
+      invoices.find(
+        (inv) => inv.metadata?.midtransOrderId === midtransOrderId,
+      ) || null
+    );
+  }
+
+  async updateMetadata(id: string, key: string, value: any): Promise<Invoice> {
+    const invoice = await this.invoiceRepository.findOne({ where: { id } });
+    if (!invoice) {
+      throw new NotFoundException('Invoice not found');
+    }
+    invoice.metadata = { ...invoice.metadata, [key]: value };
+    return this.invoiceRepository.save(invoice);
+  }
 }
