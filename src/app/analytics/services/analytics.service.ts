@@ -63,6 +63,7 @@ export class AnalyticsService {
         total: totalLeads,
         new: newLeads,
         converted: convertedLeads,
+        rate: totalLeads > 0 ? (convertedLeads / totalLeads) * 100 : 0,
         conversionRate:
           totalLeads > 0 ? (convertedLeads / totalLeads) * 100 : 0,
       },
