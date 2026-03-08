@@ -12,6 +12,8 @@ import { WebhooksModule } from './app/webhooks/webhooks.module';
 import { NotificationsModule } from './app/notifications/notifications.module';
 import { AIModule } from './app/ai/ai.module';
 import { MailModule } from './app/mail/mail.module';
+import { BillingModule } from './app/billing/billing.module';
+import { PaymentModule } from './app/payment/payment.module';
 
 @Module({
   imports: [
@@ -45,6 +47,8 @@ import { MailModule } from './app/mail/mail.module';
     NotificationsModule,
     AIModule,
     MailModule,
+    BillingModule,
+    PaymentModule,
   ],
   controllers: [],
   providers: [],

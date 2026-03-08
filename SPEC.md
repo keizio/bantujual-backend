@@ -66,6 +66,11 @@ This document specifies the backend architecture, API design, and technical requ
       /services
       /dto
       /entities
+    /billing            # Billing & subscriptions
+      /controllers
+      /services
+      /dto
+      /entities
     /ai                 # AI/ML services
       /services
       /providers
@@ -100,8 +105,12 @@ User (1) ──────< Integration
 User (1) ──────< Settings
 User (1) ──────< Notification
 User (1) ──────< AuditLog
+User (1) ──────< Subscription
+User (1) ──────< SubscriptionHistory
+User (1) ──────< PaymentMethod
 Invoice (1) ───< InvoiceItem
 Lead (1) ──────< LeadInteraction
+Subscription (1) ──< SubscriptionPlan
 ```
 
 ### 2.2 Core Entities
@@ -497,6 +506,187 @@ export class Settings {
 }
 ```
 
+#### SubscriptionPlan Entity
+
+```typescript
+// entities/subscription-plan.entity.ts
+
+@Entity('subscription_plans')
+export class SubscriptionPlan {
+  @PrimaryGeneratedColumn('uuid')
+  id: string;
+
+  @Column({ unique: true })
+  name: string;
+
+  @Column({ type: 'decimal', precision: 10, scale: 2 })
+  price: number;
+
+  @Column()
+  priceDisplay: string;
+
+  @Column({ type: 'text' })
+  description: string;
+
+  @Column({ type: 'jsonb' })
+  features: string[];
+
+  @Column()
+  cta: string;
+
+  @Column({ default: false })
+  popular: boolean;
+
+  @Column({ default: true })
+  isActive: boolean;
+
+  @CreateDateColumn()
+  createdAt: Date;
+
+  @UpdateDateColumn()
+  updatedAt: Date;
+}
+```
+
+#### Subscription Entity
+
+```typescript
+// entities/subscription.entity.ts
+
+@Entity('subscriptions')
+export class Subscription {
+  @PrimaryGeneratedColumn('uuid')
+  id: string;
+
+  @Column()
+  userId: string;
+
+  @ManyToOne(() => User)
+  @JoinColumn({ name: 'userId' })
+  user: User;
+
+  @Column()
+  planId: string;
+
+  @ManyToOne(() => SubscriptionPlan)
+  @JoinColumn({ name: 'planId' })
+  plan: SubscriptionPlan;
+
+  @Column({ default: 'active' })
+  status: 'active' | 'cancelled' | 'expired' | 'trialing';
+
+  @Column()
+  startDate: Date;
+
+  @Column({ nullable: true })
+  endDate: Date;
+
+  @Column({ nullable: true })
+  nextBillingDate: Date;
+
+  @Column({ type: 'decimal', precision: 10, scale: 2 })
+  amount: number;
+
+  @Column({ nullable: true })
+  stripeSubscriptionId: string;
+
+  @Column({ nullable: true })
+  stripeCustomerId: string;
+
+  @CreateDateColumn()
+  createdAt: Date;
+
+  @UpdateDateColumn()
+  updatedAt: Date;
+}
+```
+
+#### SubscriptionHistory Entity
+
+```typescript
+// entities/subscription-history.entity.ts
+
+@Entity('subscription_history')
+export class SubscriptionHistory {
+  @PrimaryGeneratedColumn('uuid')
+  id: string;
+
+  @Column()
+  userId: string;
+
+  @ManyToOne(() => User)
+  @JoinColumn({ name: 'userId' })
+  user: User;
+
+  @Column()
+  plan: string;
+
+  @Column({ default: 'active' })
+  status: 'active' | 'cancelled' | 'expired';
+
+  @Column()
+  startDate: Date;
+
+  @Column({ nullable: true })
+  endDate: Date;
+
+  @Column({ type: 'decimal', precision: 10, scale: 2 })
+  amount: number;
+
+  @CreateDateColumn()
+  createdAt: Date;
+}
+```
+
+#### PaymentMethod Entity
+
+```typescript
+// entities/payment-method.entity.ts
+
+@Entity('payment_methods')
+export class PaymentMethod {
+  @PrimaryGeneratedColumn('uuid')
+  id: string;
+
+  @Column()
+  userId: string;
+
+  @ManyToOne(() => User)
+  @JoinColumn({ name: 'userId' })
+  user: User;
+
+  @Column()
+  type: 'card' | 'bank_transfer' | 'e_wallet';
+
+  @Column()
+  provider: string;
+
+  @Column()
+  last4: string;
+
+  @Column({ nullable: true })
+  brand: string;
+
+  @Column({ nullable: true })
+  expiryMonth: number;
+
+  @Column({ nullable: true })
+  expiryYear: number;
+
+  @Column({ default: true })
+  isDefault: boolean;
+
+  @Column({ nullable: true })
+  stripePaymentMethodId: string;
+
+  @CreateDateColumn()
+  createdAt: Date;
+
+  @UpdateDateColumn()
+  updatedAt: Date;
+}
+```
+
 ---
 
 ## 3. API Endpoints
@@ -611,6 +801,25 @@ export class Settings {
 | POST | `/api/users/2fa/setup` | Setup authenticator | JWT |
 | GET | `/api/users/sessions` | Get active sessions | JWT |
 | DELETE | `/api/users/sessions/:id` | Revoke session | JWT |
+
+### 3.10 Billing & Subscription Endpoints
+
+| Method | Endpoint | Description | Auth |
+|--------|----------|-------------|------|
+| GET | `/api/billing/plans` | Get available subscription plans | Public |
+| GET | `/api/billing/subscription` | Get current subscription | JWT |
+| POST | `/api/billing/subscription` | Create/change subscription | JWT |
+| POST | `/api/billing/subscription/cancel` | Cancel subscription | JWT |
+| POST | `/api/billing/subscription/reactivate` | Reactivate subscription | JWT |
+| GET | `/api/billing/history` | Get subscription history | JWT |
+| GET | `/api/billing/payment-methods` | Get payment methods | JWT |
+| POST | `/api/billing/payment-methods` | Add payment method | JWT |
+| DELETE | `/api/billing/payment-methods/:id` | Remove payment method | JWT |
+| PATCH | `/api/billing/payment-methods/:id/default` | Set default payment method | JWT |
+| POST | `/api/billing/checkout` | Create checkout session | JWT |
+| GET | `/api/billing/invoices` | Get billing invoices | JWT |
+| GET | `/api/billing/invoices/:id` | Get billing invoice details | JWT |
+| POST | `/api/billing/webhook` | Stripe webhook handler | Public |
 
 ---
 
@@ -862,9 +1071,62 @@ export class StripeWebhookController {
       case 'customer.subscription.deleted':
         await this.handleSubscriptionDeleted(event.data.object);
         break;
+      case 'customer.subscription.updated':
+        await this.handleSubscriptionUpdated(event.data.object);
+        break;
+      case 'invoice.payment_succeeded':
+        await this.handlePaymentSucceeded(event.data.object);
+        break;
+      case 'invoice.payment_failed':
+        await this.handlePaymentFailed(event.data.object);
+        break;
+      case 'customer.subscription.trial_will_end':
+        await this.handleTrialWillEnd(event.data.object);
+        break;
     }
     
     return { received: true };
+  }
+  
+  private async handleSubscriptionCreated(subscription: Stripe.Subscription) {
+    await this.billingService.activateSubscription({
+      stripeSubscriptionId: subscription.id,
+      stripeCustomerId: subscription.customer as string,
+      planId: subscription.items.data[0].price.id,
+      status: subscription.status,
+      currentPeriodEnd: new Date(subscription.current_period_end * 1000),
+    });
+  }
+
+  private async handleSubscriptionUpdated(subscription: Stripe.Subscription) {
+    await this.billingService.updateSubscription({
+      stripeSubscriptionId: subscription.id,
+      status: subscription.status,
+      currentPeriodEnd: new Date(subscription.current_period_end * 1000),
+    });
+  }
+
+  private async handleSubscriptionDeleted(subscription: Stripe.Subscription) {
+    await this.billingService.cancelSubscription(subscription.id);
+  }
+
+  private async handlePaymentSucceeded(invoice: Stripe.Invoice) {
+    await this.billingService.handlePaymentSuccess(invoice.id);
+  }
+
+  private async handlePaymentFailed(invoice: Stripe.Invoice) {
+    await this.billingService.handlePaymentFailure(invoice.id);
+    await this.notificationService.send(invoice.metadata.userId, {
+      type: 'payment_failed',
+      invoiceId: invoice.id,
+    });
+  }
+
+  private async handleTrialWillEnd(subscription: Stripe.Subscription) {
+    await this.notificationService.send(subscription.metadata.userId, {
+      type: 'trial_ending',
+      subscriptionId: subscription.id,
+    });
   }
   
   private async handleInvoicePaid(invoice: Stripe.Invoice) {
@@ -1050,6 +1312,7 @@ export const swaggerConfig = new DocumentBuilder()
   .addTag('Integrations', 'Third-party integrations')
   .addTag('Analytics', 'Analytics and insights')
   .addTag('Settings', 'User settings')
+  .addTag('Billing', 'Billing and subscriptions')
   .build();
 ```
 

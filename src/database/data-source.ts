@@ -6,6 +6,12 @@ import { Settings } from '../app/settings/entities/settings.entity';
 import { Integration } from '../app/integrations/entities/integration.entity';
 import { Lead, LeadInteraction } from '../app/leads/entities/lead.entity';
 import { Invoice, InvoiceItem } from '../app/invoices/entities/invoice.entity';
+import {
+  SubscriptionPlan,
+  Subscription,
+  SubscriptionHistory,
+  PaymentMethod,
+} from '../app/billing/entities';
 
 dotenv.config();
 
@@ -26,6 +32,10 @@ export default new DataSource({
     LeadInteraction,
     Invoice,
     InvoiceItem,
+    SubscriptionPlan,
+    Subscription,
+    SubscriptionHistory,
+    PaymentMethod,
   ],
   migrations: [__dirname + '/migrations/*{.ts,.js}'],
   logging: true,
