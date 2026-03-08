@@ -38,6 +38,7 @@ export class IntegrationsController {
   @Get('facebook')
   @ApiOperation({ summary: 'Get Facebook OAuth URL for login/connect' })
   @ApiResponse({ status: 200, description: 'Facebook OAuth URL' })
+  @UseGuards(JwtAuthGuard)
   getFacebookAuthUrl(@Auth() req?: IAuthenticatedRequest) {
     const clientId = this.configService.get('FACEBOOK_CLIENT_ID');
     const redirectUri = this.configService.get(
@@ -60,7 +61,7 @@ export class IntegrationsController {
   @ApiQuery({ name: 'code', required: true })
   @ApiQuery({ name: 'state', required: false })
   @ApiResponse({ status: 200, description: 'Login/Connect successful' })
-  @Redirect()
+  @UseGuards(JwtAuthGuard)
   async facebookCallback(
     @Query('code') code: string,
     @Query('state') state: string,
@@ -75,6 +76,7 @@ export class IntegrationsController {
   @Get('instagram')
   @ApiOperation({ summary: 'Get Instagram OAuth URL for login/connect' })
   @ApiResponse({ status: 200, description: 'Instagram OAuth URL' })
+  @UseGuards(JwtAuthGuard)
   getInstagramAuthUrl(@Auth() req?: IAuthenticatedRequest) {
     const clientId = this.configService.get('INSTAGRAM_CLIENT_ID');
     const redirectUri = this.configService.get(
@@ -95,7 +97,7 @@ export class IntegrationsController {
   @ApiQuery({ name: 'code', required: true })
   @ApiQuery({ name: 'state', required: false })
   @ApiResponse({ status: 200, description: 'Login/Connect successful' })
-  @Redirect()
+  @UseGuards(JwtAuthGuard)
   async instagramCallback(
     @Query('code') code: string,
     @Query('state') state: string,
