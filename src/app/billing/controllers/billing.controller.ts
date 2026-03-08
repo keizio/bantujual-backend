@@ -30,9 +30,7 @@ import {
 import type { IAuthenticatedRequest } from 'src/common/interfaces/auth-request.interface';
 
 @ApiTags('Billing')
-@ApiBearerAuth('JWT-auth')
 @Controller('billing')
-@UseGuards(JwtAuthGuard)
 export class BillingController {
   constructor(private readonly billingService: BillingService) {}
 
@@ -43,6 +41,10 @@ export class BillingController {
     return this.billingService.getPlans();
   }
 
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth('JWT-auth')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth('JWT-auth')
   @Get('subscription')
   @ApiOperation({ summary: 'Get current subscription' })
   @ApiResponse({ status: 200, description: 'Subscription retrieved' })
@@ -51,6 +53,8 @@ export class BillingController {
     return this.billingService.getCurrentSubscription(req.user.id);
   }
 
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth('JWT-auth')
   @Post('subscription')
   @ApiOperation({ summary: 'Create or change subscription' })
   @ApiResponse({ status: 201, description: 'Subscription created' })
@@ -63,6 +67,8 @@ export class BillingController {
     return this.billingService.createOrUpdateSubscription(req.user.id, dto);
   }
 
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth('JWT-auth')
   @Post('subscription/cancel')
   @ApiOperation({ summary: 'Cancel subscription' })
   @ApiResponse({ status: 200, description: 'Subscription cancelled' })
@@ -75,6 +81,8 @@ export class BillingController {
     return this.billingService.cancelSubscription(req.user.id, dto);
   }
 
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth('JWT-auth')
   @Post('subscription/reactivate')
   @ApiOperation({ summary: 'Reactivate subscription' })
   @ApiResponse({ status: 200, description: 'Subscription reactivated' })
@@ -83,6 +91,8 @@ export class BillingController {
     return this.billingService.reactivateSubscription(req.user.id);
   }
 
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth('JWT-auth')
   @Get('history')
   @ApiOperation({ summary: 'Get subscription history' })
   @ApiResponse({ status: 200, description: 'History retrieved' })
@@ -90,6 +100,8 @@ export class BillingController {
     return this.billingService.getSubscriptionHistory(req.user.id);
   }
 
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth('JWT-auth')
   @Get('payment-methods')
   @ApiOperation({ summary: 'Get payment methods' })
   @ApiResponse({ status: 200, description: 'Payment methods retrieved' })
@@ -97,6 +109,8 @@ export class BillingController {
     return this.billingService.getPaymentMethods(req.user.id);
   }
 
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth('JWT-auth')
   @Post('payment-methods')
   @ApiOperation({ summary: 'Add payment method' })
   @ApiResponse({ status: 201, description: 'Payment method added' })
@@ -109,6 +123,8 @@ export class BillingController {
     return this.billingService.addPaymentMethod(req.user.id, dto);
   }
 
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth('JWT-auth')
   @Delete('payment-methods/:id')
   @ApiOperation({ summary: 'Remove payment method' })
   @ApiResponse({ status: 200, description: 'Payment method removed' })
@@ -122,6 +138,8 @@ export class BillingController {
     return { message: 'Payment method removed successfully' };
   }
 
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth('JWT-auth')
   @Patch('payment-methods/:id/default')
   @ApiOperation({ summary: 'Set default payment method' })
   @ApiResponse({ status: 200, description: 'Default payment method updated' })
@@ -134,6 +152,8 @@ export class BillingController {
     return this.billingService.setDefaultPaymentMethod(req.user.id, id);
   }
 
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth('JWT-auth')
   @Post('subscription/payment')
   @ApiOperation({ summary: 'Create subscription via Xendit or Midtrans' })
   @ApiResponse({ status: 201, description: 'Payment subscription created' })
@@ -146,6 +166,8 @@ export class BillingController {
     return this.billingService.createPaymentSubscription(req.user.id, dto);
   }
 
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth('JWT-auth')
   @Post('subscription/payment/cancel')
   @ApiOperation({ summary: 'Cancel payment subscription (Xendit/Midtrans)' })
   @ApiResponse({ status: 200, description: 'Subscription cancelled' })
@@ -154,6 +176,8 @@ export class BillingController {
     return this.billingService.cancelPaymentSubscription(req.user.id);
   }
 
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth('JWT-auth')
   @Post('subscription/payment/pause')
   @ApiOperation({ summary: 'Pause payment subscription (Xendit/Midtrans)' })
   @ApiResponse({ status: 200, description: 'Subscription paused' })
@@ -162,6 +186,8 @@ export class BillingController {
     return this.billingService.pausePaymentSubscription(req.user.id);
   }
 
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth('JWT-auth')
   @Post('subscription/payment/resume')
   @ApiOperation({ summary: 'Resume payment subscription (Xendit/Midtrans)' })
   @ApiResponse({ status: 200, description: 'Subscription resumed' })
