@@ -9,7 +9,6 @@ import {
   HttpCode,
   HttpStatus,
   Query,
-  Redirect,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { IntegrationsService } from '../services/integrations.service';
