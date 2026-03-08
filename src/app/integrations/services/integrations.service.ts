@@ -24,6 +24,23 @@ interface FacebookUserInfo {
   name: string;
 }
 
+interface FacebookPage {
+  id: string;
+  name: string;
+  access_token: string;
+  perms?: string[];
+}
+
+interface FacebookPagesResponse {
+  data: FacebookPage[];
+  paging?: {
+    cursors: {
+      before: string;
+      after: string;
+    };
+  };
+}
+
 interface InstagramTokenResponse {
   access_token: string;
   token_type: string;
@@ -76,11 +93,21 @@ export class IntegrationsService {
       const creds = integration.credentials as Record<string, any> | null;
       if (creds) {
         if (
-          (provider === 'instagram' &&
-            creds.instagramUserId === platformUserId) ||
-          (provider === 'facebook' && creds.facebookUserId === platformUserId)
+          provider === 'instagram' &&
+          creds.instagramUserId === platformUserId
         ) {
           return integration;
+        }
+        if (provider === 'facebook') {
+          if (creds.facebookUserId === platformUserId) {
+            return integration;
+          }
+          const pages = creds.facebookPages as
+            | Array<{ id: string; accessToken: string }>
+            | undefined;
+          if (pages?.some((page) => page.id === platformUserId)) {
+            return integration;
+          }
         }
       }
     }
@@ -222,11 +249,27 @@ export class IntegrationsService {
       userId = user?.id;
     }
 
+    const pagesResponse = await fetch(
+      'https://graph.facebook.com/me/accounts?fields=id,name,access_token,perms&limit=100',
+      {
+        headers: { Authorization: `Bearer ${tokens.access_token}` },
+      },
+    );
+
+    const pagesData = (await pagesResponse.json()) as FacebookPagesResponse;
+    const pages = pagesData.data || [];
+
     await this.connect(userId!, 'facebook', {
       accessToken: tokens.access_token,
       credentials: {
         facebookUserId: facebookUser.id,
         facebookUserName: facebookUser.name,
+        facebookPages: pages.map((page) => ({
+          id: page.id,
+          name: page.name,
+          accessToken: page.access_token,
+          perms: page.perms,
+        })),
       },
     });
 
