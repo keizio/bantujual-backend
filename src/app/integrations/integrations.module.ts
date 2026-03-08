@@ -6,6 +6,7 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { IntegrationsController } from './controllers/integrations.controller';
 import { IntegrationsService } from './services/integrations.service';
 import { Integration } from './entities/integration.entity';
+import { UsersModule } from '../users/users.module';
 
 @Module({
   imports: [
@@ -21,6 +22,7 @@ import { Integration } from './entities/integration.entity';
       }),
       inject: [ConfigService],
     }),
+    UsersModule,
   ],
   controllers: [IntegrationsController],
   providers: [IntegrationsService],
