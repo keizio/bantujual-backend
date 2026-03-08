@@ -17,15 +17,21 @@ export class SettingsService {
   ) {}
 
   async getSettings(userId: string): Promise<Settings> {
-    let settings = await this.settingsRepository.findOne({
-      where: { userId },
-    });
-
-    if (!settings) {
-      settings = await this.createDefaultSettings(userId);
+    if (!userId) {
+      throw new NotFoundException('User ID is required');
     }
 
-    return settings;
+    const existingSettings = await this.settingsRepository
+      .createQueryBuilder('settings')
+      .where('settings.userId = :userId', { userId })
+      .andWhere('settings.userId IS NOT NULL')
+      .getOne();
+
+    if (existingSettings) {
+      return existingSettings;
+    }
+
+    return this.createDefaultSettings(userId);
   }
 
   async updateSettings(

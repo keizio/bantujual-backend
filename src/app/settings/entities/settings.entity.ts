@@ -13,7 +13,7 @@ export class Settings {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column()
+  @Column({ nullable: false })
   userId: string;
 
   @OneToOne(() => User)
