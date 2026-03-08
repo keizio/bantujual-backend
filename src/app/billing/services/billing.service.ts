@@ -47,6 +47,52 @@ export class BillingService {
     });
   }
 
+  async getFreePlan(): Promise<SubscriptionPlan | null> {
+    return this.planRepository.findOne({
+      where: { name: 'Free', isActive: true },
+    });
+  }
+
+  async createFreeSubscription(userId: string): Promise<Subscription> {
+    const freePlan = await this.getFreePlan();
+    if (!freePlan) {
+      throw new NotFoundException('Free plan not found');
+    }
+
+    const existingSubscription = await this.getCurrentSubscription(userId);
+    if (existingSubscription) {
+      return existingSubscription;
+    }
+
+    const startDate = new Date();
+    const endDate = new Date();
+    endDate.setFullYear(endDate.getFullYear() + 1);
+
+    const subscription = this.subscriptionRepository.create({
+      userId,
+      planId: freePlan.id,
+      status: 'active',
+      startDate,
+      endDate,
+      nextBillingDate: endDate,
+      amount: freePlan.price,
+    });
+
+    await this.subscriptionRepository.save(subscription);
+
+    await this.createHistoryEntry(
+      userId,
+      freePlan.name,
+      'active',
+      Number(freePlan.price),
+      undefined,
+      'free_subscription_created',
+    );
+
+    this.logger.log(`Created free subscription for user ${userId}`);
+    return subscription;
+  }
+
   async getPlanById(planId: string): Promise<SubscriptionPlan> {
     const plan = await this.planRepository.findOne({ where: { id: planId } });
     if (!plan) {

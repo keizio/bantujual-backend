@@ -12,6 +12,7 @@ import { RegisterDto } from '../dto/register.dto';
 import { LoginDto } from '../dto/login.dto';
 import { UsersService } from '../../users/services/users.service';
 import { MailService } from '../../mail/services/mail.service';
+import { BillingService } from '../../billing/services/billing.service';
 import type { Request } from 'express';
 
 @Injectable()
@@ -23,6 +24,7 @@ export class AuthService {
     private readonly configService: ConfigService,
     private readonly usersService: UsersService,
     private readonly mailService: MailService,
+    private readonly billingService: BillingService,
   ) {}
 
   async register(registerDto: RegisterDto) {
@@ -41,6 +43,8 @@ export class AuthService {
       firstName: firstName ?? '',
       lastName: lastName ?? '',
     });
+
+    await this.billingService.createFreeSubscription(user.id);
 
     try {
       await this.mailService.sendWelcomeEmail(user.email, user.firstName);
@@ -84,6 +88,8 @@ export class AuthService {
     }
 
     await this.usersService.updateLastLogin(user.id);
+
+    await this.billingService.createFreeSubscription(user.id);
 
     const tokens = await this.generateTokens(user);
 
@@ -160,6 +166,8 @@ export class AuthService {
     }
 
     await this.usersService.updateLastLogin(user.id);
+
+    await this.billingService.createFreeSubscription(user.id);
 
     const tokens = await this.generateTokens(user);
 
