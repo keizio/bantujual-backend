@@ -46,6 +46,12 @@ export class User {
   googleId: string;
 
   @Column({ nullable: true })
+  facebookId: string;
+
+  @Column({ nullable: true })
+  instagramId: string;
+
+  @Column({ nullable: true })
   resetPasswordToken: string;
 
   @Column({ nullable: true })

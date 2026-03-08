@@ -544,6 +544,43 @@ export class WebhooksService {
     }
   }
 
+  async handleFacebookWebhook(payload: InstagramWebhookPayload): Promise<void> {
+    this.logger.log('Processing Facebook Messenger webhook');
+
+    for (const entry of payload.entry || []) {
+      for (const message of entry.messaging || []) {
+        const messageText = message.message?.text;
+        const senderId = message.sender?.id;
+
+        if (messageText && senderId) {
+          const analysis = await this.leadDetectionService.processMessage(
+            'facebook',
+            messageText,
+            { id: senderId },
+          );
+
+          this.logger.log(
+            `Facebook Messenger lead detected: ${senderId}, intent: ${analysis.intent}, confidence: ${analysis.confidence}`,
+          );
+
+          if (!analysis.isSpam) {
+            await this.notificationsService.send('system', {
+              type: 'new_lead',
+              userId: 'system',
+              data: {
+                platform: 'facebook',
+                senderId,
+                message: messageText,
+                intent: analysis.intent,
+                confidence: analysis.confidence,
+              },
+            });
+          }
+        }
+      }
+    }
+  }
+
   async handleWhatsAppWebhook(payload: WhatsAppWebhookPayload): Promise<void> {
     this.logger.log('Processing WhatsApp webhook');
 
@@ -750,5 +787,39 @@ export class WebhooksService {
       );
       return false;
     }
+  }
+
+  verifyFacebookWebhookToken(verifyToken: string): boolean {
+    const expectedToken = this.configService.get<string>(
+      'FACEBOOK_WEBHOOK_VERIFY_TOKEN',
+    );
+    if (!expectedToken) {
+      this.logger.warn('Facebook webhook verify token not configured');
+      return false;
+    }
+    return verifyToken === expectedToken;
+  }
+
+  verifyInstagramWebhookToken(verifyToken: string): boolean {
+    const expectedToken = this.configService.get<string>(
+      'INSTAGRAM_WEBHOOK_VERIFY_TOKEN',
+    );
+    if (!expectedToken) {
+      this.logger.warn('Instagram webhook verify token not configured');
+      return false;
+    }
+    return verifyToken === expectedToken;
+  }
+
+  getFacebookWebhookVerifyToken(): string {
+    return (
+      this.configService.get<string>('FACEBOOK_WEBHOOK_VERIFY_TOKEN') || ''
+    );
+  }
+
+  getInstagramWebhookVerifyToken(): string {
+    return (
+      this.configService.get<string>('INSTAGRAM_WEBHOOK_VERIFY_TOKEN') || ''
+    );
   }
 }

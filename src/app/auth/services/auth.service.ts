@@ -167,7 +167,7 @@ export class AuthService {
     try {
       const payload = this.jwtService.verify(refreshToken, {
         secret: this.configService.get('JWT_REFRESH_SECRET'),
-      }) as { sub: string; email: string; role: string };
+      });
 
       const user = await this.usersService.findById(payload.sub);
       if (!user) {

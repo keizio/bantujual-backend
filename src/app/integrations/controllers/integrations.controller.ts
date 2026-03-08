@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-unsafe-assignment */
 import {
   Controller,
   Get,
@@ -7,7 +8,10 @@ import {
   UseGuards,
   HttpCode,
   HttpStatus,
+  Query,
+  Redirect,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { IntegrationsService } from '../services/integrations.service';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { Auth } from '../../../common/decorators/auth.decorator';
@@ -17,6 +21,7 @@ import {
   ApiResponse,
   ApiBearerAuth,
   ApiParam,
+  ApiQuery,
 } from '@nestjs/swagger';
 import type { IAuthenticatedRequest } from 'src/common/interfaces/auth-request.interface';
 
@@ -25,7 +30,82 @@ import type { IAuthenticatedRequest } from 'src/common/interfaces/auth-request.i
 @Controller('integrations')
 @UseGuards(JwtAuthGuard)
 export class IntegrationsController {
-  constructor(private readonly integrationsService: IntegrationsService) {}
+  constructor(
+    private readonly integrationsService: IntegrationsService,
+    private readonly configService: ConfigService,
+  ) {}
+
+  @Get('facebook')
+  @ApiOperation({ summary: 'Get Facebook OAuth URL for login/connect' })
+  @ApiResponse({ status: 200, description: 'Facebook OAuth URL' })
+  getFacebookAuthUrl(@Auth() req?: IAuthenticatedRequest) {
+    const clientId = this.configService.get('FACEBOOK_CLIENT_ID');
+    const redirectUri = this.configService.get(
+      'FACEBOOK_CALLBACK_URL',
+      'http://localhost:3000/integrations/facebook/callback',
+    );
+    const scope = encodeURIComponent(
+      'email,pages_show_list,pages_read_engagement,instagram_basic,instagram_manage_messages',
+    );
+    const state = req?.user?.id || 'guest';
+
+    const facebookAuthUrl = `https://www.facebook.com/v18.0/dialog/oauth?client_id=${clientId}&redirect_uri=${redirectUri}&scope=${scope}&state=${state}`;
+
+    return { url: facebookAuthUrl };
+  }
+
+  @Get('facebook/callback')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Facebook OAuth callback' })
+  @ApiQuery({ name: 'code', required: true })
+  @ApiQuery({ name: 'state', required: false })
+  @ApiResponse({ status: 200, description: 'Login/Connect successful' })
+  @Redirect()
+  async facebookCallback(
+    @Query('code') code: string,
+    @Query('state') state: string,
+  ) {
+    const { userId, url } = await this.integrationsService.handleFacebookOAuth(
+      code,
+      state,
+    );
+    return { url: `${url}?userId=${userId}` };
+  }
+
+  @Get('instagram')
+  @ApiOperation({ summary: 'Get Instagram OAuth URL for login/connect' })
+  @ApiResponse({ status: 200, description: 'Instagram OAuth URL' })
+  getInstagramAuthUrl(@Auth() req?: IAuthenticatedRequest) {
+    const clientId = this.configService.get('INSTAGRAM_CLIENT_ID');
+    const redirectUri = this.configService.get(
+      'INSTAGRAM_CALLBACK_URL',
+      'http://localhost:3000/integrations/instagram/callback',
+    );
+    const scope = encodeURIComponent('user_profile,user_media');
+    const state = req?.user?.id || 'guest';
+
+    const instagramAuthUrl = `https://api.instagram.com/oauth/authorize?client_id=${clientId}&redirect_uri=${redirectUri}&scope=${scope}&response_type=code&state=${state}`;
+
+    return { url: instagramAuthUrl };
+  }
+
+  @Get('instagram/callback')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Instagram OAuth callback' })
+  @ApiQuery({ name: 'code', required: true })
+  @ApiQuery({ name: 'state', required: false })
+  @ApiResponse({ status: 200, description: 'Login/Connect successful' })
+  @Redirect()
+  async instagramCallback(
+    @Query('code') code: string,
+    @Query('state') state: string,
+  ) {
+    const { userId, url } = await this.integrationsService.handleInstagramOAuth(
+      code,
+      state,
+    );
+    return { url: `${url}?userId=${userId}` };
+  }
 
   @Get()
   @ApiOperation({ summary: 'Get all integrations' })

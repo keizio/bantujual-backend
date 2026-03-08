@@ -1,5 +1,6 @@
 import {
   Controller,
+  Get,
   Post,
   Body,
   Headers,
@@ -7,6 +8,7 @@ import {
   HttpStatus,
   Logger,
   UnauthorizedException,
+  Query,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -147,6 +149,31 @@ export class WebhooksController {
     return { success: true };
   }
 
+  @Get('social/instagram')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Verify Instagram webhook subscription' })
+  @ApiResponse({ status: 200, description: 'Webhook verified' })
+  @ApiResponse({ status: 403, description: 'Invalid verify token' })
+  verifyInstagramWebhook(
+    @Query('hub.mode') mode: string,
+    @Query('hub.verify_token') verifyToken: string,
+    @Query('hub.challenge') challenge: string,
+  ) {
+    const isValid =
+      this.webhooksService.verifyInstagramWebhookToken(verifyToken);
+
+    if (!isValid || mode !== 'subscribe') {
+      this.logger.warn('Invalid Instagram webhook verification', {
+        mode,
+        verifyToken,
+      });
+      throw new UnauthorizedException('Invalid verify token');
+    }
+
+    this.logger.log('Instagram webhook verified successfully');
+    return challenge;
+  }
+
   @Post('social/whatsapp')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Handle WhatsApp webhook events' })
@@ -171,9 +198,35 @@ export class WebhooksController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Handle Facebook webhook events' })
   @ApiResponse({ status: 200, description: 'Webhook processed' })
-  handleFacebookWebhook(@Body() payload: unknown) {
-    this.logger.log('Facebook webhook received:', JSON.stringify(payload));
+  async handleFacebookWebhook(@Body() payload: any) {
+    const webhookPayload = payload as InstagramWebhookPayload;
+    await this.webhooksService.handleFacebookWebhook(webhookPayload);
     return { success: true };
+  }
+
+  @Get('social/facebook')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Verify Facebook webhook subscription' })
+  @ApiResponse({ status: 200, description: 'Webhook verified' })
+  @ApiResponse({ status: 403, description: 'Invalid verify token' })
+  verifyFacebookWebhook(
+    @Query('hub.mode') mode: string,
+    @Query('hub.verify_token') verifyToken: string,
+    @Query('hub.challenge') challenge: string,
+  ) {
+    const isValid =
+      this.webhooksService.verifyFacebookWebhookToken(verifyToken);
+
+    if (!isValid || mode !== 'subscribe') {
+      this.logger.warn('Invalid Facebook webhook verification', {
+        mode,
+        verifyToken,
+      });
+      throw new UnauthorizedException('Invalid verify token');
+    }
+
+    this.logger.log('Facebook webhook verified successfully');
+    return challenge;
   }
 
   @Post('social/tiktok')

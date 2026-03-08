@@ -24,6 +24,7 @@ export class Integration {
   @Column()
   provider:
     | 'instagram'
+    | 'facebook'
     | 'whatsapp'
     | 'twitter'
     | 'tiktok'

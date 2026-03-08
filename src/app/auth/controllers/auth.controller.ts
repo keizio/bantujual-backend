@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-unsafe-assignment */
 import {
   Controller,
   Post,
@@ -9,7 +10,6 @@ import {
   Query,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import * as jwt from 'jsonwebtoken';
 import { AuthService } from '../services/auth.service';
 import { RegisterDto } from '../dto/register.dto';
 import { LoginDto } from '../dto/login.dto';
@@ -37,15 +37,6 @@ interface GoogleTokenResponse {
 interface GoogleUserInfo {
   id: string;
   email: string;
-  given_name?: string;
-  family_name?: string;
-  picture?: string;
-}
-
-interface JwtPayload {
-  sub: string;
-  email: string;
-  aud: string;
   given_name?: string;
   family_name?: string;
   picture?: string;

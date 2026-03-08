@@ -28,12 +28,22 @@ export class UsersService {
     return this.userRepository.findOne({ where: { googleId } });
   }
 
+  async findByFacebookId(facebookId: string): Promise<User | null> {
+    return this.userRepository.findOne({ where: { facebookId } });
+  }
+
+  async findByInstagramId(instagramId: string): Promise<User | null> {
+    return this.userRepository.findOne({ where: { instagramId } });
+  }
+
   async create(data: {
     email: string;
     passwordHash?: string;
     firstName: string;
     lastName: string;
     googleId?: string;
+    facebookId?: string;
+    instagramId?: string;
   }): Promise<User> {
     const user = this.userRepository.create({
       email: data.email,
@@ -41,7 +51,12 @@ export class UsersService {
       firstName: data.firstName,
       lastName: data.lastName,
       googleId: data.googleId,
-      emailVerifiedAt: data.googleId ? new Date() : undefined,
+      facebookId: data.facebookId,
+      instagramId: data.instagramId,
+      emailVerifiedAt:
+        data.googleId || data.facebookId || data.instagramId
+          ? new Date()
+          : undefined,
     });
     return this.userRepository.save(user);
   }
