@@ -6,14 +6,22 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import * as bcrypt from 'bcrypt';
+import { generateSecret, verify } from 'otplib';
 import { User } from '../entities/user.entity';
-import { UpdateUserDto, ChangePasswordDto } from '../dto/update-user.dto';
+import { UserSession } from '../entities/user-session.entity';
+import {
+  UpdateUserDto,
+  ChangePasswordDto,
+  TwoFactorStatusDto,
+} from '../dto/update-user.dto';
 
 @Injectable()
 export class UsersService {
   constructor(
     @InjectRepository(User)
     private userRepository: Repository<User>,
+    @InjectRepository(UserSession)
+    private sessionRepository: Repository<UserSession>,
   ) {}
 
   async findById(id: string): Promise<User | null> {
@@ -152,5 +160,160 @@ export class UsersService {
 
     user.avatar = avatarUrl;
     return this.userRepository.save(user);
+  }
+
+  async getTwoFactorStatus(userId: string): Promise<TwoFactorStatusDto> {
+    const user = await this.findById(userId);
+    if (!user) {
+      throw new NotFoundException('User not found');
+    }
+
+    if (user.twoFactorEnabled) {
+      return {
+        enabled: true,
+      };
+    }
+
+    const secret = generateSecret({ length: 20 });
+    const otpauthUrl = `otpauth://totp/ChatNota:${user.email}?secret=${secret}&issuer=ChatNota`;
+
+    return {
+      enabled: false,
+      secret: secret,
+      otpauthUrl: otpauthUrl,
+    };
+  }
+
+  async setupTwoFactor(
+    userId: string,
+    secret: string,
+    code: string,
+  ): Promise<TwoFactorStatusDto> {
+    const user = await this.findById(userId);
+    if (!user) {
+      throw new NotFoundException('User not found');
+    }
+
+    const isValid = await verify({
+      token: code,
+      secret: secret,
+    });
+
+    if (!isValid || (typeof isValid === 'object' && !isValid.valid)) {
+      throw new BadRequestException('Invalid verification code');
+    }
+
+    user.totpSecret = secret;
+    user.twoFactorEnabled = true;
+    await this.userRepository.save(user);
+
+    return {
+      enabled: true,
+    };
+  }
+
+  async enableTwoFactor(
+    userId: string,
+    secret: string,
+    code: string,
+  ): Promise<TwoFactorStatusDto> {
+    const user = await this.findById(userId);
+    if (!user) {
+      throw new NotFoundException('User not found');
+    }
+
+    const isValid = await verify({
+      token: code,
+      secret: secret,
+    });
+
+    if (!isValid || (typeof isValid === 'object' && !isValid.valid)) {
+      throw new BadRequestException('Invalid verification code');
+    }
+
+    user.totpSecret = secret;
+    user.twoFactorEnabled = true;
+    await this.userRepository.save(user);
+
+    return {
+      enabled: true,
+    };
+  }
+
+  async disableTwoFactor(
+    userId: string,
+    code: string,
+  ): Promise<TwoFactorStatusDto> {
+    const user = await this.findById(userId);
+    if (!user) {
+      throw new NotFoundException('User not found');
+    }
+
+    if (!user.twoFactorEnabled) {
+      throw new BadRequestException('2FA is not enabled');
+    }
+
+    const isValid = await verify({
+      token: code,
+      secret: user.totpSecret,
+    });
+
+    if (!isValid || (typeof isValid === 'object' && !isValid.valid)) {
+      throw new BadRequestException('Invalid verification code');
+    }
+
+    user.totpSecret = '';
+    user.twoFactorEnabled = false;
+    await this.userRepository.save(user);
+
+    return {
+      enabled: false,
+    };
+  }
+
+  async getSessions(userId: string): Promise<UserSession[]> {
+    return this.sessionRepository.find({
+      where: { userId, isActive: true },
+      order: { createdAt: 'DESC' },
+    });
+  }
+
+  async createSession(data: {
+    userId: string;
+    token: string;
+    device: string;
+    ipAddress: string;
+    userAgent?: string;
+    expiresAt: Date;
+  }): Promise<UserSession> {
+    const session = this.sessionRepository.create(data);
+    return this.sessionRepository.save(session);
+  }
+
+  async revokeSession(userId: string, sessionId: string): Promise<void> {
+    const session = await this.sessionRepository.findOne({
+      where: { id: sessionId, userId },
+    });
+
+    if (!session) {
+      throw new NotFoundException('Session not found');
+    }
+
+    session.isActive = false;
+    await this.sessionRepository.save(session);
+  }
+
+  async validateTwoFactor(userId: string, code: string): Promise<boolean> {
+    const user = await this.findById(userId);
+    if (!user || !user.twoFactorEnabled || !user.totpSecret) {
+      return false;
+    }
+
+    const result = await verify({
+      token: code,
+      secret: user.totpSecret,
+    });
+
+    return typeof result === 'boolean' ? result : result.valid;
   }
 }

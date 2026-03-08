@@ -1,4 +1,4 @@
-import { IsEmail, IsString, IsOptional, MinLength } from 'class-validator';
+import { IsString, IsOptional, MinLength } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
 
 export class UpdateUserDto {
@@ -44,4 +44,43 @@ export class ChangePasswordDto {
   @IsString()
   @MinLength(8)
   newPassword: string;
+}
+
+export class Setup2FaDto {
+  @ApiProperty({ example: '123456' })
+  @IsString()
+  code: string;
+}
+
+export class Enable2FaDto {
+  @ApiProperty({ example: '123456' })
+  @IsString()
+  code: string;
+}
+
+export class Disable2FaDto {
+  @ApiProperty({ example: '123456' })
+  @IsString()
+  code: string;
+}
+
+export class TwoFactorStatusDto {
+  @ApiProperty({ example: true })
+  enabled: boolean;
+
+  @ApiProperty({ example: 'base32secretkey' })
+  secret?: string;
+
+  @ApiProperty({ example: 'otpauth://totp/...' })
+  otpauthUrl?: string;
+}
+
+export class SessionResponseDto {
+  id: string;
+  device: string;
+  ipAddress: string;
+  userAgent: string;
+  isActive: boolean;
+  expiresAt: Date;
+  createdAt: Date;
 }

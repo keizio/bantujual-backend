@@ -4,8 +4,105 @@ import {
   IsString,
   IsNumber,
   IsBoolean,
+  IsArray,
+  IsEnum,
 } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
+
+export class TaxZoneDto {
+  @ApiProperty({ example: '550e8400-e29b-41d4-a716-446655440000' })
+  @IsString()
+  id: string;
+
+  @ApiProperty({ example: 'Indonesia' })
+  @IsString()
+  name: string;
+
+  @ApiProperty({ example: 'ID' })
+  @IsString()
+  country: string;
+
+  @ApiProperty({ example: 'DKI Jakarta', required: false })
+  @IsOptional()
+  @IsString()
+  state?: string;
+
+  @ApiProperty({ example: '10001', required: false })
+  @IsOptional()
+  @IsString()
+  postalCode?: string;
+
+  @ApiProperty({ example: 10 })
+  @IsNumber()
+  rate: number;
+
+  @ApiProperty({ example: true })
+  @IsBoolean()
+  isActive: boolean;
+}
+
+export class ShippingRuleDto {
+  @ApiProperty({ example: '550e8400-e29b-41d4-a716-446655440000' })
+  @IsString()
+  id: string;
+
+  @ApiProperty({ example: 'Jabodetabek Regular' })
+  @IsString()
+  name: string;
+
+  @ApiProperty({ example: 'ID' })
+  @IsString()
+  country: string;
+
+  @ApiProperty({ example: 'DKI Jakarta', required: false })
+  @IsOptional()
+  @IsString()
+  state?: string;
+
+  @ApiProperty({ example: '10001', required: false })
+  @IsOptional()
+  @IsString()
+  postalCode?: string;
+
+  @ApiProperty({ example: 'regular' })
+  @IsString()
+  method: string;
+
+  @ApiProperty({ example: 10000 })
+  @IsNumber()
+  rate: number;
+
+  @ApiProperty({ example: 100000, required: false })
+  @IsOptional()
+  @IsNumber()
+  freeShippingThreshold?: number;
+
+  @ApiProperty({ example: '2-3 days' })
+  @IsString()
+  estimatedDays: string;
+
+  @ApiProperty({ example: true })
+  @IsBoolean()
+  isActive: boolean;
+}
+
+export class TaxProviderDto {
+  @ApiProperty({
+    example: 'stripe',
+    enum: ['stripe', 'taxjar', 'avalara', 'manual'],
+  })
+  @IsEnum(['stripe', 'taxjar', 'avalara', 'manual'])
+  provider: 'stripe' | 'taxjar' | 'avalara' | 'manual';
+
+  @ApiProperty({ required: false })
+  @IsOptional()
+  @IsString()
+  apiKey?: string;
+
+  @ApiProperty({ example: true })
+  @IsBoolean()
+  enabled: boolean;
+}
 
 export class UpdateSettingsDto {
   @ApiProperty({ required: false })
@@ -65,6 +162,21 @@ export class UpdateSettingsDto {
     accountName?: string;
     swiftCode?: string;
   };
+
+  @ApiProperty({ required: false, type: [TaxZoneDto] })
+  @IsOptional()
+  @IsArray()
+  taxZones?: TaxZoneDto[];
+
+  @ApiProperty({ required: false, type: [ShippingRuleDto] })
+  @IsOptional()
+  @IsArray()
+  shippingRules?: ShippingRuleDto[];
+
+  @ApiProperty({ required: false })
+  @IsOptional()
+  @IsObject()
+  taxProvider?: TaxProviderDto;
 }
 
 export class UpdateBusinessDto {

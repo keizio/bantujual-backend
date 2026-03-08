@@ -57,6 +57,12 @@ export class User {
   @Column({ nullable: true })
   resetPasswordExpires: Date;
 
+  @Column({ nullable: true })
+  totpSecret: string;
+
+  @Column({ default: false })
+  twoFactorEnabled: boolean;
+
   @Column({ type: 'jsonb', nullable: true })
   preferences: {
     language: string;

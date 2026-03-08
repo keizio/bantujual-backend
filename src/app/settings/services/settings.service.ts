@@ -2,7 +2,12 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Settings } from '../entities/settings.entity';
-import { UpdateSettingsDto } from '../dto/settings.dto';
+import {
+  UpdateSettingsDto,
+  TaxZoneDto,
+  ShippingRuleDto,
+  TaxProviderDto,
+} from '../dto/settings.dto';
 
 @Injectable()
 export class SettingsService {
@@ -49,6 +54,15 @@ export class SettingsService {
     }
     if (updateSettingsDto.banking) {
       settings.banking = { ...settings.banking, ...updateSettingsDto.banking };
+    }
+    if (updateSettingsDto.taxZones) {
+      settings.taxZones = updateSettingsDto.taxZones;
+    }
+    if (updateSettingsDto.shippingRules) {
+      settings.shippingRules = updateSettingsDto.shippingRules;
+    }
+    if (updateSettingsDto.taxProvider) {
+      settings.taxProvider = updateSettingsDto.taxProvider;
     }
 
     return this.settingsRepository.save(settings);
@@ -99,6 +113,95 @@ export class SettingsService {
     return this.settingsRepository.save(settings);
   }
 
+  async getTaxZones(userId: string): Promise<TaxZoneDto[]> {
+    const settings = await this.getSettings(userId);
+    return settings.taxZones || [];
+  }
+
+  async addTaxZone(userId: string, taxZone: TaxZoneDto): Promise<Settings> {
+    const settings = await this.getSettings(userId);
+    const zones = settings.taxZones || [];
+    zones.push({ ...taxZone, id: taxZone.id || crypto.randomUUID() });
+    settings.taxZones = zones;
+    return this.settingsRepository.save(settings);
+  }
+
+  async updateTaxZone(
+    userId: string,
+    zoneId: string,
+    taxZone: Partial<TaxZoneDto>,
+  ): Promise<Settings> {
+    const settings = await this.getSettings(userId);
+    const zones = settings.taxZones || [];
+    const index = zones.findIndex((z) => z.id === zoneId);
+    if (index === -1) {
+      throw new NotFoundException(`Tax zone with ID ${zoneId} not found`);
+    }
+    zones[index] = { ...zones[index], ...taxZone };
+    settings.taxZones = zones;
+    return this.settingsRepository.save(settings);
+  }
+
+  async deleteTaxZone(userId: string, zoneId: string): Promise<Settings> {
+    const settings = await this.getSettings(userId);
+    const zones = (settings.taxZones || []).filter((z) => z.id !== zoneId);
+    settings.taxZones = zones;
+    return this.settingsRepository.save(settings);
+  }
+
+  async getShippingRules(userId: string): Promise<ShippingRuleDto[]> {
+    const settings = await this.getSettings(userId);
+    return settings.shippingRules || [];
+  }
+
+  async addShippingRule(
+    userId: string,
+    shippingRule: ShippingRuleDto,
+  ): Promise<Settings> {
+    const settings = await this.getSettings(userId);
+    const rules = settings.shippingRules || [];
+    rules.push({ ...shippingRule, id: shippingRule.id || crypto.randomUUID() });
+    settings.shippingRules = rules;
+    return this.settingsRepository.save(settings);
+  }
+
+  async updateShippingRule(
+    userId: string,
+    ruleId: string,
+    shippingRule: Partial<ShippingRuleDto>,
+  ): Promise<Settings> {
+    const settings = await this.getSettings(userId);
+    const rules = settings.shippingRules || [];
+    const index = rules.findIndex((r) => r.id === ruleId);
+    if (index === -1) {
+      throw new NotFoundException(`Shipping rule with ID ${ruleId} not found`);
+    }
+    rules[index] = { ...rules[index], ...shippingRule };
+    settings.shippingRules = rules;
+    return this.settingsRepository.save(settings);
+  }
+
+  async deleteShippingRule(userId: string, ruleId: string): Promise<Settings> {
+    const settings = await this.getSettings(userId);
+    const rules = (settings.shippingRules || []).filter((r) => r.id !== ruleId);
+    settings.shippingRules = rules;
+    return this.settingsRepository.save(settings);
+  }
+
+  async getTaxProvider(userId: string): Promise<TaxProviderDto | null> {
+    const settings = await this.getSettings(userId);
+    return settings.taxProvider;
+  }
+
+  async setTaxProvider(
+    userId: string,
+    taxProvider: TaxProviderDto,
+  ): Promise<Settings> {
+    const settings = await this.getSettings(userId);
+    settings.taxProvider = taxProvider;
+    return this.settingsRepository.save(settings);
+  }
+
   private async createDefaultSettings(userId: string): Promise<Settings> {
     const settings = this.settingsRepository.create({
       userId,
@@ -140,6 +243,9 @@ export class SettingsService {
         accountName: '',
         swiftCode: '',
       },
+      taxZones: [],
+      shippingRules: [],
+      taxProvider: null,
     });
 
     return this.settingsRepository.save(settings);

@@ -68,6 +68,38 @@ export class Settings {
     swiftCode: string;
   };
 
+  @Column({ type: 'jsonb', nullable: true })
+  taxProvider: {
+    provider: 'stripe' | 'taxjar' | 'avalara' | 'manual';
+    apiKey?: string;
+    enabled: boolean;
+  } | null;
+
+  @Column({ type: 'jsonb', nullable: true })
+  taxZones: {
+    id: string;
+    name: string;
+    country: string;
+    state?: string;
+    postalCode?: string;
+    rate: number;
+    isActive: boolean;
+  }[];
+
+  @Column({ type: 'jsonb', nullable: true })
+  shippingRules: {
+    id: string;
+    name: string;
+    country: string;
+    state?: string;
+    postalCode?: string;
+    method: string;
+    rate: number;
+    freeShippingThreshold?: number;
+    estimatedDays: string;
+    isActive: boolean;
+  }[];
+
   @UpdateDateColumn()
   updatedAt: Date;
 }
