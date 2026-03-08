@@ -23,6 +23,7 @@ export class SettingsService {
 
     const existingSettings = await this.settingsRepository
       .createQueryBuilder('settings')
+      .leftJoinAndSelect('settings.user', 'user')
       .where('settings.userId = :userId', { userId })
       .andWhere('settings.userId IS NOT NULL')
       .getOne();
