@@ -144,7 +144,7 @@ GET /billing/subscription
 }
 ```
 
-### Create Subscription (Xendit/Midtrans)
+### Create Subscription (Stripe)
 
 ```http
 POST /billing/subscription
@@ -155,47 +155,18 @@ POST /billing/subscription
 ```json
 {
   "planId": "uuid",
-  "provider": "XENDIT",
-  "xenditPaymentMethod": "BCA",
-  "customerEmail": "customer@example.com",
-  "customerPhone": "+62812345678"
+  "paymentMethodId": "pm_...",
+  "trialDays": true
 }
 ```
 
 **Parameters:**
 
-| Field                   | Type   | Required | Description                   |
-| ----------------------- | ------ | -------- | ----------------------------- |
-| `planId`                | string | Yes      | Plan ID from `/billing/plans` |
-| `provider`              | string | Yes      | `XENDIT` or `MIDTRANS`        |
-| `xenditPaymentMethod`   | string | No\*     | Xendit payment method         |
-| `midtransPaymentMethod` | string | No\*     | Midtrans payment method       |
-| `midtransBankCode`      | string | No       | Bank code for bank transfer   |
-| `customerEmail`         | string | No       | Customer email                |
-| `customerPhone`         | string | No       | Customer phone                |
-| `successUrl`            | string | No       | Redirect URL on success       |
-| `cancelUrl`             | string | No       | Redirect URL on cancel        |
-
-\*One of `xenditPaymentMethod` or `midtransPaymentMethod` is required based on provider.
-
-**Xendit Payment Methods:**
-
-| Method                                                              | Type          |
-| ------------------------------------------------------------------- | ------------- |
-| `BCA`, `BRI`, `BNI`, `MANDIRI`, `PERMATA`, `CIMB`, `DANAMON`, `BSI` | Bank Transfer |
-| `OVO`, `DANA`, `LINKAJA`, `SHOPEEPAY`, `GRABPAY`, `PAYMAYA`         | E-Wallet      |
-| `CARD`                                                              | Credit Card   |
-| `QRIS`                                                              | QR Code       |
-
-**Midtrans Payment Methods:**
-
-| Method                               | Bank Code                                                           |
-| ------------------------------------ | ------------------------------------------------------------------- |
-| `bank_transfer`                      | `bca`, `bni`, `bri`, `mandiri`, `permata`, `cimb`, `danamon`, `bsi` |
-| `gopay`, `shopeepay`, `qris`, `dana` | E-Wallet/QR                                                         |
-| `credit_card`                        | Credit Card                                                         |
-| `indomaret`, `alfamart`              | OTC                                                                 |
-| `akulaku`, `kredivo`                 | Cardless                                                            |
+| Field             | Type    | Required | Description                   |
+| ----------------- | ------- | -------- | ----------------------------- |
+| `planId`          | string  | Yes      | Plan ID from `/billing/plans` |
+| `paymentMethodId` | string  | No       | Payment method ID (Stripe)    |
+| `trialDays`       | boolean | No       | Enable trial period           |
 
 **Response:**
 
@@ -269,15 +240,13 @@ POST /billing/subscription/reactivate
 
 ---
 
-## Payment Subscription (Alternative Endpoint)
+## Payment Subscription (Xendit/Midtrans)
 
 ### Create Payment Subscription
 
 ```http
 POST /billing/subscription/payment
 ```
-
-Same as `POST /billing/subscription` but with explicit provider selection.
 
 **Request Body:**
 
@@ -292,6 +261,39 @@ Same as `POST /billing/subscription` but with explicit provider selection.
   "cancelUrl": "https://yourapp.com/billing/cancel"
 }
 ```
+
+**Parameters:**
+
+| Field                   | Type   | Required | Description                   |
+| ----------------------- | ------ | -------- | ----------------------------- |
+| `planId`                | string | Yes      | Plan ID from `/billing/plans` |
+| `provider`              | string | Yes      | `XENDIT` or `MIDTRANS`        |
+| `xenditPaymentMethod`   | string | No       | Xendit payment method         |
+| `midtransPaymentMethod` | string | No       | Midtrans payment method       |
+| `midtransBankCode`      | string | No       | Bank code for bank transfer   |
+| `customerEmail`         | string | No       | Customer email                |
+| `customerPhone`         | string | No       | Customer phone                |
+| `successUrl`            | string | No       | Redirect URL on success       |
+| `cancelUrl`             | string | No       | Redirect URL on cancel        |
+
+**Xendit Payment Methods:**
+
+| Method                                                              | Type          |
+| ------------------------------------------------------------------- | ------------- |
+| `BCA`, `BRI`, `BNI`, `MANDIRI`, `PERMATA`, `CIMB`, `DANAMON`, `BSI` | Bank Transfer |
+| `OVO`, `DANA`, `LINKAJA`, `SHOPEEPAY`, `GRABPAY`, `PAYMAYA`         | E-Wallet      |
+| `CARD`                                                              | Credit Card   |
+| `QRIS`                                                              | QR Code       |
+
+**Midtrans Payment Methods:**
+
+| Method                               | Bank Code                                                           |
+| ------------------------------------ | ------------------------------------------------------------------- |
+| `bank_transfer`                      | `bca`, `bni`, `bri`, `mandiri`, `permata`, `cimb`, `danamon`, `bsi` |
+| `gopay`, `shopeepay`, `qris`, `dana` | E-Wallet/QR                                                         |
+| `credit_card`                        | Credit Card                                                         |
+| `indomaret`, `alfamart`              | OTC                                                                 |
+| `akulaku`, `kredivo`                 | Cardless                                                            |
 
 **Response:**
 
@@ -334,7 +336,7 @@ POST /billing/subscription/payment/pause
 ```json
 {
   "id": "uuid",
-  "status": "cancelled"
+  "status": "paused"
 }
 ```
 
@@ -460,6 +462,12 @@ POST /billing/payment-methods
 DELETE /billing/payment-methods/:id
 ```
 
+**Parameters:**
+
+| Param | Type   | Description       |
+| ----- | ------ | ----------------- |
+| `id`  | string | Payment method ID |
+
 **Response:**
 
 ```json
@@ -473,6 +481,12 @@ DELETE /billing/payment-methods/:id
 ```http
 PATCH /billing/payment-methods/:id/default
 ```
+
+**Parameters:**
+
+| Param | Type   | Description       |
+| ----- | ------ | ----------------- |
+| `id`  | string | Payment method ID |
 
 **Response:**
 
@@ -546,6 +560,7 @@ Receive subscription status updates from the payment app.
 | `cancelled` | Subscription has been cancelled          |
 | `expired`   | Subscription has expired                 |
 | `past_due`  | Payment failed, subscription is past due |
+| `paused`    | Subscription is paused                   |
 
 ### Error Response
 
