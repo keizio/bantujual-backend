@@ -209,6 +209,87 @@ export class SettingsService {
     return this.settingsRepository.save(settings);
   }
 
+  private readonly DEFAULT_TAX_ZONES: TaxZoneDto[] = [
+    {
+      id: '00000000-0000-0000-0000-000000000001',
+      name: 'PPN Indonesia',
+      country: 'ID',
+      rate: 11,
+      isActive: true,
+    },
+    {
+      id: '00000000-0000-0000-0000-000000000002',
+      name: 'PPN Jawa Barat',
+      country: 'ID',
+      state: 'Jawa Barat',
+      rate: 11,
+      isActive: true,
+    },
+    {
+      id: '00000000-0000-0000-0000-000000000003',
+      name: 'PPN Jawa Timur',
+      country: 'ID',
+      state: 'Jawa Timur',
+      rate: 11,
+      isActive: true,
+    },
+    {
+      id: '00000000-0000-0000-0000-000000000004',
+      name: 'PPN Jawa Tengah',
+      country: 'ID',
+      state: 'Jawa Tengah',
+      rate: 11,
+      isActive: true,
+    },
+    {
+      id: '00000000-0000-0000-0000-000000000005',
+      name: 'PPN DKI Jakarta',
+      country: 'ID',
+      state: 'DKI Jakarta',
+      rate: 11,
+      isActive: true,
+    },
+    {
+      id: '00000000-0000-0000-0000-000000000006',
+      name: 'PPN Sumatera Utara',
+      country: 'ID',
+      state: 'Sumatera Utara',
+      rate: 11,
+      isActive: true,
+    },
+    {
+      id: '00000000-0000-0000-0000-000000000007',
+      name: 'PPN Sulawesi Selatan',
+      country: 'ID',
+      state: 'Sulawesi Selatan',
+      rate: 11,
+      isActive: true,
+    },
+    {
+      id: '00000000-0000-0000-0000-000000000008',
+      name: 'PPN Kalimantan Timur',
+      country: 'ID',
+      state: 'Kalimantan Timur',
+      rate: 11,
+      isActive: true,
+    },
+    {
+      id: '00000000-0000-0000-0000-000000000009',
+      name: 'PPN Bali',
+      country: 'ID',
+      state: 'Bali',
+      rate: 11,
+      isActive: true,
+    },
+    {
+      id: '00000000-0000-0000-0000-000000000010',
+      name: 'PPN Luar Negeri (Export)',
+      country: 'ID',
+      rate: 0,
+      isActive: true,
+    },
+  ];
+
   private async createDefaultSettings(userId: string): Promise<Settings> {
     const settings = this.settingsRepository.create({
       userId,
@@ -250,7 +331,7 @@ export class SettingsService {
         accountName: '',
         swiftCode: '',
       },
-      taxZones: [],
+      taxZones: this.DEFAULT_TAX_ZONES,
       shippingRules: [],
       taxProvider: null,
     });

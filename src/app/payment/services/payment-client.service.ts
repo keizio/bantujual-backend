@@ -1,123 +1,15 @@
 import { Injectable, Logger, HttpException, HttpStatus } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import axios, { AxiosInstance } from 'axios';
-
-export type PaymentProvider = 'XENDIT' | 'MIDTRANS';
-export type PaymentStatus = 'PENDING' | 'SUCCESS' | 'FAILED' | 'EXPIRED';
-export type SubscriptionStatus =
-  | 'ACTIVE'
-  | 'PAUSED'
-  | 'CANCELLED'
-  | 'EXPIRED'
-  | 'FAILED';
-export type BillingCycle = 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'YEARLY';
-
-export interface CreatePaymentDto {
-  amount: number;
-  provider: PaymentProvider;
-  applicationOrderId?: string;
-  currency?: string;
-  xenditPaymentMethod?: string;
-  midtransPaymentMethod?: string;
-  midtransBankCode?: string;
-  customerEmail?: string;
-  customerPhone?: string;
-  description?: string;
-  metadata?: Record<string, any>;
-}
-
-export interface PaymentResponse {
-  id: string;
-  applicationId: string;
-  applicationOrderId?: string;
-  externalId: string;
-  amount: number;
-  currency: string;
-  status: PaymentStatus;
-  provider: PaymentProvider;
-  paymentMethod: string;
-  customerEmail?: string;
-  description?: string;
-  checkoutUrl?: string;
-  metadata: Record<string, any>;
-  createdAt: string;
-  processedAt?: string;
-}
-
-export interface CreateSubscriptionDto {
-  amount: number;
-  provider: PaymentProvider;
-  applicationSubscriptionId?: string;
-  xenditPaymentMethod?: string;
-  midtransPaymentMethod?: string;
-  midtransBankCode?: string;
-  billingCycle?: BillingCycle;
-  intervalCount?: number;
-  customerEmail?: string;
-  customerPhone?: string;
-  description?: string;
-  startDate?: string;
-  endDate?: string;
-  metadata?: Record<string, any>;
-}
-
-export interface SubscriptionResponse {
-  id: string;
-  applicationId: string;
-  applicationSubscriptionId?: string;
-  externalSubscriptionId: string;
-  amount: number;
-  currency: string;
-  status: SubscriptionStatus;
-  provider: PaymentProvider;
-  paymentMethod: string;
-  billingCycle: BillingCycle;
-  intervalCount: number;
-  startDate: string;
-  nextBillingDate?: string;
-  endDate?: string;
-  checkoutUrl?: string;
-  metadata: Record<string, any>;
-  createdAt: string;
-}
-
-export interface UpdateSubscriptionDto {
-  amount?: number;
-  billingCycle?: BillingCycle;
-  intervalCount?: number;
-  endDate?: string;
-}
-
-export interface PaymentWebhookPayload {
-  paymentId: string;
-  applicationOrderId?: string;
-  externalId: string;
-  amount: number;
-  currency: string;
-  status: PaymentStatus;
-  provider: PaymentProvider;
-  paymentMethod: string;
-  customerEmail?: string;
-  description?: string;
-  metadata: Record<string, any>;
-  processedAt?: string;
-}
-
-export interface SubscriptionWebhookPayload {
-  subscriptionId: string;
-  applicationSubscriptionId?: string;
-  externalSubscriptionId: string;
-  amount: number;
-  currency: string;
-  status: SubscriptionStatus;
-  provider: PaymentProvider;
-  paymentMethod: string;
-  customerEmail?: string;
-  description?: string;
-  billingCycle: BillingCycle;
-  nextBillingDate?: string;
-  metadata: Record<string, any>;
-}
+import {
+  CreatePaymentDto,
+  PaymentResponse,
+  CreateSubscriptionDto,
+  SubscriptionResponse,
+  UpdateSubscriptionDto,
+  PaymentWebhookPayload,
+  SubscriptionWebhookPayload,
+} from '../dto/payment-client.dto';
 
 @Injectable()
 export class PaymentClientService {

@@ -19,6 +19,10 @@ import {
   CreatePaymentSubscriptionDto,
 } from '../dto/billing.dto';
 import { PaymentClientService } from '../../payment/services/payment-client.service';
+import {
+  PaymentProvider,
+  BillingCycle,
+} from '../../payment/dto/payment-client.dto';
 
 @Injectable()
 export class BillingService {
@@ -189,12 +193,12 @@ export class BillingService {
     const paymentSubscription =
       await this.paymentClientService.createSubscription({
         amount: Number(plan.price),
-        provider: dto.provider,
+        provider: dto.provider as PaymentProvider,
         applicationSubscriptionId: existingSubscription?.id,
         xenditPaymentMethod: dto.xenditPaymentMethod,
         midtransPaymentMethod: dto.midtransPaymentMethod,
         midtransBankCode: dto.midtransBankCode,
-        billingCycle: 'MONTHLY',
+        billingCycle: BillingCycle.MONTHLY,
         intervalCount: 1,
         customerEmail: dto.customerEmail,
         customerPhone: dto.customerPhone,
