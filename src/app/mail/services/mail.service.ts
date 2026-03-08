@@ -20,7 +20,7 @@ export class MailService {
     const { to, subject, html, text } = sendEmailDto;
     const fromEmail =
       this.configService.get<string>('MAIL_FROM', { infer: true }) ??
-      'noreply@chatnota.solutip.com';
+      'noreply-cn@solutip.com';
     const fromName =
       this.configService.get<string>('MAIL_FROM_NAME', { infer: true }) ??
       'Chat Nota';
