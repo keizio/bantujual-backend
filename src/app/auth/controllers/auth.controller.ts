@@ -8,6 +8,7 @@ import {
   UseGuards,
   Get,
   Query,
+  Req,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AuthService } from '../services/auth.service';
@@ -24,6 +25,7 @@ import {
   ApiQuery,
 } from '@nestjs/swagger';
 import type { IAuthenticatedRequest } from 'src/common/interfaces/auth-request.interface';
+import { Request } from 'express';
 
 interface GoogleTokenResponse {
   access_token: string;
@@ -71,7 +73,7 @@ export class AuthController {
   @ApiOperation({ summary: 'Google OAuth callback' })
   @ApiQuery({ name: 'code', required: true })
   @ApiResponse({ status: 200, description: 'Login successful' })
-  async googleCallback(@Query('code') code: string) {
+  async googleCallback(@Query('code') code: string, @Req() req: Request) {
     const { googleClientId, googleClientSecret } = this.getGoogleCredentials();
 
     const tokenResponse = await fetch('https://oauth2.googleapis.com/token', {
@@ -100,13 +102,16 @@ export class AuthController {
 
     const googleUser = (await userResponse.json()) as GoogleUserInfo;
 
-    return this.authService.loginWithGoogle({
-      googleId: googleUser.id,
-      email: googleUser.email,
-      firstName: googleUser.given_name || '',
-      lastName: googleUser.family_name || '',
-      avatar: googleUser.picture,
-    });
+    return this.authService.loginWithGoogle(
+      {
+        googleId: googleUser.id,
+        email: googleUser.email,
+        firstName: googleUser.given_name || '',
+        lastName: googleUser.family_name || '',
+        avatar: googleUser.picture,
+      },
+      req,
+    );
   }
 
   private getGoogleCredentials() {
@@ -131,8 +136,8 @@ export class AuthController {
   @ApiResponse({ status: 200, description: 'Login successful' })
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   @ApiBody({ type: LoginDto })
-  async login(@Body() loginDto: LoginDto) {
-    return this.authService.login(loginDto);
+  async login(@Body() loginDto: LoginDto, @Req() req: Request) {
+    return this.authService.login(loginDto, req);
   }
 
   @Post('logout')

@@ -12,6 +12,7 @@ import { RegisterDto } from '../dto/register.dto';
 import { LoginDto } from '../dto/login.dto';
 import { UsersService } from '../../users/services/users.service';
 import { MailService } from '../../mail/services/mail.service';
+import { Request } from 'express';
 
 @Injectable()
 export class AuthService {
@@ -65,7 +66,7 @@ export class AuthService {
     };
   }
 
-  async login(loginDto: LoginDto) {
+  async login(loginDto: LoginDto, req?: Request) {
     const { email, password } = loginDto;
 
     const user = await this.usersService.findByEmail(email);
@@ -86,6 +87,19 @@ export class AuthService {
 
     const tokens = await this.generateTokens(user);
 
+    const device = req?.headers['user-agent'] || 'unknown';
+    const ipAddress = req?.ip || req?.connection?.remoteAddress || 'unknown';
+    const userAgent = req?.headers['user-agent'] || 'unknown';
+
+    await this.usersService.createSession({
+      userId: user.id,
+      token: tokens.accessToken,
+      device: device,
+      ipAddress: ipAddress,
+      userAgent: userAgent,
+      expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+    });
+
     return {
       user: {
         id: user.id,
@@ -98,13 +112,16 @@ export class AuthService {
     };
   }
 
-  async loginWithGoogle(googleUser: {
-    googleId: string;
-    email: string;
-    firstName: string;
-    lastName: string;
-    avatar?: string;
-  }) {
+  async loginWithGoogle(
+    googleUser: {
+      googleId: string;
+      email: string;
+      firstName: string;
+      lastName: string;
+      avatar?: string;
+    },
+    req?: Request,
+  ) {
     let user = await this.usersService.findByGoogleId(googleUser.googleId);
 
     if (!user) {
@@ -145,6 +162,19 @@ export class AuthService {
     await this.usersService.updateLastLogin(user.id);
 
     const tokens = await this.generateTokens(user);
+
+    const device = req?.headers['user-agent'] || 'unknown';
+    const ipAddress = req?.ip || req?.connection?.remoteAddress || 'unknown';
+    const userAgent = req?.headers['user-agent'] || 'unknown';
+
+    await this.usersService.createSession({
+      userId: user.id,
+      token: tokens.accessToken,
+      device: device,
+      ipAddress: ipAddress,
+      userAgent: userAgent,
+      expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+    });
 
     return {
       user: {
