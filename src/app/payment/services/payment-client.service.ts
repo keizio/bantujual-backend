@@ -7,8 +7,9 @@ import {
   CreateSubscriptionDto,
   SubscriptionResponse,
   UpdateSubscriptionDto,
-  PaymentWebhookPayload,
-  SubscriptionWebhookPayload,
+  CreatePaymentLinkDto,
+  SavePaymentMethodDto,
+  SavePaymentMethodResponse,
 } from '../dto/payment-client.dto';
 
 @Injectable()
@@ -276,6 +277,63 @@ export class PaymentClientService {
       }
       throw new HttpException(
         'Failed to cancel subscription',
+        HttpStatus.INTERNAL_SERVER_ERROR,
+      );
+    }
+  }
+
+  async createPaymentLink(dto: CreatePaymentLinkDto): Promise<PaymentResponse> {
+    if (!this.isConfigured()) {
+      throw new HttpException(
+        'Payment app not configured',
+        HttpStatus.SERVICE_UNAVAILABLE,
+      );
+    }
+
+    try {
+      const response = await this.client.post('/payments/payment-link', dto);
+      return response.data.data;
+    } catch (error) {
+      this.logger.error(`Failed to create payment link: ${error.message}`);
+      if (error.response?.data) {
+        throw new HttpException(
+          error.response.data.message || 'Payment link creation failed',
+          error.response.status || HttpStatus.BAD_REQUEST,
+        );
+      }
+      throw new HttpException(
+        'Failed to create payment link',
+        HttpStatus.INTERNAL_SERVER_ERROR,
+      );
+    }
+  }
+
+  async savePaymentMethod(
+    dto: SavePaymentMethodDto,
+  ): Promise<SavePaymentMethodResponse> {
+    if (!this.isConfigured()) {
+      throw new HttpException(
+        'Payment app not configured',
+        HttpStatus.SERVICE_UNAVAILABLE,
+      );
+    }
+
+    try {
+      const response = await this.client.post(
+        '/payments/save-payment-method',
+        dto,
+      );
+      return response.data;
+    } catch (error) {
+      this.logger.error(`Failed to save payment method: ${error.message}`);
+      if (error.response?.data) {
+        throw new HttpException(
+          error.response.data.message || 'Failed to save payment method',
+          error.response.status || HttpStatus.BAD_REQUEST,
+        );
+      }
+      throw new HttpException(
+        'Failed to save payment method',
         HttpStatus.INTERNAL_SERVER_ERROR,
       );
     }

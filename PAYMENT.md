@@ -98,6 +98,279 @@ POST /payments
 }
 ```
 
+### Create Payment Link
+
+Create a payment link that redirects customers to a provider-hosted checkout page where they can select their preferred payment method.
+
+```http
+POST /payments/payment-link
+```
+
+**Request Body:**
+
+```json
+{
+  "amount": 50000,
+  "provider": "XENDIT",
+  "applicationOrderId": "ORDER-12345",
+  "customerEmail": "customer@example.com",
+  "customerName": "John Doe",
+  "description": "Payment description",
+  "successRedirectUrl": "https://yoursite.com/payment/success",
+  "failureRedirectUrl": "https://yoursite.com/payment/failed",
+  "xenditOptions": {
+    "invoiceDuration": 86400
+  }
+}
+```
+
+**Parameters:**
+
+| Field                | Type   | Required | Description                  |
+| -------------------- | ------ | -------- | ---------------------------- |
+| `amount`             | number | Yes      | Payment amount in IDR        |
+| `provider`           | string | Yes      | `XENDIT` or `MIDTRANS`       |
+| `applicationOrderId` | string | No       | Your internal order ID       |
+| `currency`           | string | No       | Currency (default: IDR)      |
+| `customerEmail`      | string | No       | Customer email               |
+| `customerPhone`      | string | No       | Customer phone number        |
+| `customerName`       | string | No       | Customer name                |
+| `description`        | string | No       | Payment description          |
+| `successRedirectUrl` | string | No       | URL after successful payment |
+| `failureRedirectUrl` | string | No       | URL after failed payment     |
+| `metadata`           | object | No       | Custom metadata              |
+
+**Xendit Options (`xenditOptions`):**
+
+| Field                | Type   | Description                        |
+| -------------------- | ------ | ---------------------------------- |
+| `invoiceDuration`    | number | Invoice expiry in seconds (min 60) |
+| `successRedirectUrl` | string | Override success redirect URL      |
+| `failureRedirectUrl` | string | Override failure redirect URL      |
+
+**Midtrans Options (`midtransOptions`):**
+
+| Field              | Type   | Description                             |
+| ------------------ | ------ | --------------------------------------- |
+| `enabledPayments`  | array  | Payment methods to show                 |
+| `finishUrl`        | string | URL after payment completion            |
+| `unfinishUrl`      | string | URL if payment not completed            |
+| `errorUrl`         | string | URL on payment error                    |
+| `expiry.duration`  | number | Expiry duration                         |
+| `expiry.unit`      | string | Expiry unit: `minutes`, `hours`, `days` |
+| `expiry.startTime` | string | Start time for expiry (ISO8601)         |
+
+**Midtrans Enabled Payments:**
+
+```json
+"midtransOptions": {
+  "enabledPayments": ["credit_card", "gopay", "shopeepay", "permata_va", "bca_va"]
+}
+```
+
+**Response:**
+
+````json
+{
+  "data": {
+    "id": "uuid",
+    "applicationId": "uuid",
+    "applicationOrderId": "ORDER-12345",
+    "externalId": "payment-link-...",
+    "amount": 50000,
+    "currency": "IDR",
+    "status": "PENDING",
+    "provider": "XENDIT",
+    "paymentMethod": null,
+    "customerEmail": "customer@example.com",
+    "description": "Payment description",
+    "checkoutUrl": "https://checkout.xendit.co/web/...",
+    "metadata": {},
+    "createdAt": "2026-03-08T12:00:00.000Z"
+  },
+  "checkoutUrl": "https://checkout.xendit.co/web/..."
+}
+
+**Payment Link Flow:**
+
+1. **Xendit**: Returns `checkoutUrl` pointing to Xendit's hosted page where customers can choose any payment method (bank transfer, e-wallet, card, QRIS)
+2. **Midtrans**: Returns `checkoutUrl` pointing to Midtrans Snap page. For embedded/popup mode, use the URL with `snap.js` on your frontend
+
+### Save Payment Method
+
+Save a customer's payment method for future transactions. This enables one-click payments and recurring subscriptions without requiring the customer to re-enter their payment details.
+
+```http
+POST /payments/save-payment-method
+````
+
+#### Xendit - Save Card or E-Wallet
+
+```json
+{
+  "provider": "XENDIT",
+  "xenditChannelCode": "CARDS",
+  "xenditChannelProperties": {
+    "cardDetails": {
+      "cardNumber": "5200000000001005",
+      "expiryMonth": "09",
+      "expiryYear": "2028",
+      "cvn": "321",
+      "cardholderFirstName": "John",
+      "cardholderLastName": "Doe",
+      "cardholderEmail": "john@example.com"
+    }
+  },
+  "customer": {
+    "referenceId": "cust-123",
+    "type": "INDIVIDUAL",
+    "givenNames": "John",
+    "surname": "Doe",
+    "email": "john@example.com",
+    "mobileNumber": "+621234567890"
+  },
+  "country": "ID",
+  "currency": "IDR"
+}
+```
+
+#### Xendit Parameters
+
+| Field                     | Type   | Required | Description                 |
+| ------------------------- | ------ | -------- | --------------------------- |
+| `provider`                | string | Yes      | `XENDIT`                    |
+| `xenditChannelCode`       | string | Yes      | Payment channel code        |
+| `xenditChannelProperties` | object | Yes\*    | Channel-specific properties |
+| `customer`                | object | No       | Customer information        |
+| `country`                 | string | No       | Country code (default: ID)  |
+| `currency`                | string | No       | Currency (default: IDR)     |
+
+\*Required for card payments. Not required for e-wallets.
+
+**Xendit Channel Codes:**
+
+| Code        | Type               |
+| ----------- | ------------------ |
+| `CARDS`     | Credit/Debit Card  |
+| `OVO`       | OVO E-Wallet       |
+| `DANA`      | DANA E-Wallet      |
+| `LINKAJA`   | LinkAja E-Wallet   |
+| `SHOPEEPAY` | ShopeePay E-Wallet |
+| `GRABPAY`   | GrabPay E-Wallet   |
+| `PAYMAYA`   | PayMaya E-Wallet   |
+
+**Xendit Card Details (`xenditChannelProperties.cardDetails`):**
+
+| Field                 | Type   | Required | Description             |
+| --------------------- | ------ | -------- | ----------------------- |
+| `cardNumber`          | string | Yes      | Card number (16 digits) |
+| `expiryMonth`         | string | Yes      | Expiry month (MM)       |
+| `expiryYear`          | string | Yes      | Expiry year (YYYY)      |
+| `cvn`                 | string | Yes      | CVV/CVC                 |
+| `cardholderFirstName` | string | No       | Cardholder first name   |
+| `cardholderLastName`  | string | No       | Cardholder last name    |
+| `cardholderEmail`     | string | No       | Cardholder email        |
+
+**Xendit Customer (`customer`):**
+
+| Field          | Type   | Required | Description                |
+| -------------- | ------ | -------- | -------------------------- |
+| `referenceId`  | string | No       | Your internal customer ID  |
+| `type`         | string | No       | `INDIVIDUAL` or `BUSINESS` |
+| `givenNames`   | string | No       | Customer first name        |
+| `surname`      | string | No       | Customer last name         |
+| `email`        | string | No       | Customer email             |
+| `mobileNumber` | string | No       | Customer phone (with +)    |
+
+#### Midtrans - Save Card
+
+```json
+{
+  "provider": "MIDTRANS",
+  "cardNumber": "5200000000001005",
+  "cardExpMonth": "09",
+  "cardExpYear": "2028"
+}
+```
+
+#### Midtrans Parameters
+
+| Field          | Type   | Required | Description             |
+| -------------- | ------ | -------- | ----------------------- |
+| `provider`     | string | Yes      | `MIDTRANS`              |
+| `cardNumber`   | string | Yes      | Card number (16 digits) |
+| `cardExpMonth` | string | Yes      | Expiry month (MM)       |
+| `cardExpYear`  | string | Yes      | Expiry year (YYYY)      |
+
+#### Response
+
+```json
+{
+  "paymentTokenId": "pt-56ef1da0-6c92-490a-9ea8-803eaf404ce1",
+  "savedTokenId": "4811117d16c884-2cc7-4624-b0a8-10273b7f6cc8",
+  "status": "SUCCESS",
+  "message": "Payment method saved successfully"
+}
+```
+
+**Xendit Response:**
+
+| Field            | Type   | Description                        |
+| ---------------- | ------ | ---------------------------------- |
+| `paymentTokenId` | string | Xendit payment token ID (`pt-...`) |
+| `status`         | string | Token status (e.g., `ACTIVE`)      |
+| `message`        | string | Success message                    |
+
+**Midtrans Response:**
+
+| Field          | Type   | Description                     |
+| -------------- | ------ | ------------------------------- |
+| `savedTokenId` | string | Midtrans saved token ID         |
+| `status`       | string | Status (`SUCCESS` or `PENDING`) |
+| `message`      | string | Success message                 |
+
+#### Using Saved Payment Methods
+
+After saving a payment method, use the returned token in subsequent payments:
+
+**For Xendit payments with saved token:**
+
+```json
+{
+  "amount": 50000,
+  "provider": "XENDIT",
+  "applicationOrderId": "ORDER-12345",
+  "xenditPaymentMethod": "CARD",
+  "metadata": {
+    "paymentTokenId": "pt-56ef1da0-6c92-490a-9ea8-803eaf404ce1"
+  },
+  "customerEmail": "customer@example.com"
+}
+```
+
+**For Midtrans payments with saved token:**
+
+```json
+{
+  "amount": 50000,
+  "provider": "MIDTRANS",
+  "applicationOrderId": "ORDER-12345",
+  "midtransPaymentMethod": "credit_card",
+  "metadata": {
+    "tokenId": "4811117d16c884-2cc7-4624-b0a8-10273b7f6cc8",
+    "saveTokenId": true
+  },
+  "customerEmail": "customer@example.com"
+}
+```
+
+#### Notes
+
+- **Xendit**: Returns a `paymentTokenId` that can be used with `/v3/payment_requests` for future payments. The token is linked to the customer.
+- **Midtrans**: Returns a `savedTokenId` that can be used with `token_id` and `save_token_id: true` in subsequent charges for two-clicks payments.
+- Saved tokens are provider-specific and cannot be interchanged between Xendit and Midtrans.
+- Tokens may expire or become invalid; handle expiration appropriately in your application.
+
 ### List Payments
 
 ```http
@@ -148,14 +421,16 @@ POST /subscriptions
   "amount": 100000,
   "provider": "XENDIT",
   "applicationSubscriptionId": "SUB-001",
-  "xenditPaymentMethod": "BCA",
   "billingCycle": "MONTHLY",
   "intervalCount": 1,
   "customerEmail": "customer@example.com",
   "description": "Monthly subscription",
   "startDate": "2026-04-01T00:00:00Z",
   "endDate": "2027-04-01T00:00:00Z",
-  "metadata": {}
+  "metadata": {
+    "customerId": "cust-123",
+    "paymentMethodId": "pm-123"
+  }
 }
 ```
 
@@ -166,9 +441,9 @@ POST /subscriptions
 | `amount`                    | number  | Yes      | Subscription amount                    |
 | `provider`                  | string  | Yes      | `XENDIT` or `MIDTRANS`                 |
 | `applicationSubscriptionId` | string  | No       | Your internal subscription ID          |
-| `xenditPaymentMethod`       | string  | No\*     | Xendit payment method                  |
-| `midtransPaymentMethod`     | string  | No\*     | Midtrans payment method                |
-| `midtransBankCode`          | string  | No       | Bank code                              |
+| `xenditPaymentMethod`       | string  | No       | Stored for local record only           |
+| `midtransPaymentMethod`     | string  | No       | Stored for local record only           |
+| `midtransBankCode`          | string  | No       | Stored for local record only           |
 | `billingCycle`              | string  | No       | `DAILY`, `WEEKLY`, `MONTHLY`, `YEARLY` |
 | `intervalCount`             | number  | No       | Billing interval (default: 1)          |
 | `customerEmail`             | string  | No       | Customer email                         |
@@ -176,7 +451,29 @@ POST /subscriptions
 | `description`               | string  | No       | Subscription description               |
 | `startDate`                 | ISO8601 | No       | Subscription start date                |
 | `endDate`                   | ISO8601 | No       | Subscription end date                  |
-| `metadata`                  | object  | No       | Custom metadata                        |
+| `metadata`                  | object  | Yes      | Provider-specific subscription data    |
+
+**Provider metadata requirements:**
+
+- `XENDIT`: `metadata.customerId` and `metadata.paymentMethodId` are required. The provider creates recurring plans through Xendit's current recurring plans API.
+- `MIDTRANS`: `metadata.token` is required. The provider creates recurring subscriptions through Midtrans `v1/subscriptions` API.
+- `xenditPaymentMethod`, `midtransPaymentMethod`, and `midtransBankCode` are still persisted in Solutip for reference, but the remote subscription request now depends on provider-issued IDs/tokens in `metadata`.
+
+**Midtrans example:**
+
+```json
+{
+  "amount": 100000,
+  "provider": "MIDTRANS",
+  "applicationSubscriptionId": "SUB-002",
+  "midtransPaymentMethod": "credit_card",
+  "billingCycle": "MONTHLY",
+  "intervalCount": 1,
+  "metadata": {
+    "token": "midtrans-subscription-token"
+  }
+}
+```
 
 **Response:**
 
@@ -342,11 +639,12 @@ Receive payment and subscription status updates.
 
 **Common Error Codes:**
 
-| Code                     | Description              |
-| ------------------------ | ------------------------ |
-| `UNSUPPORTED_PROVIDER`   | Invalid payment provider |
-| `PAYMENT_NOT_FOUND`      | Payment not found        |
-| `SUBSCRIPTION_NOT_FOUND` | Subscription not found   |
-| `INVALID_CALLBACK_TOKEN` | Invalid webhook token    |
-| `XENDIT_ERROR`           | Xendit API error         |
-| `MIDTRANS_ERROR`         | Midtrans API error       |
+| Code                     | Description                   |
+| ------------------------ | ----------------------------- |
+| `UNSUPPORTED_PROVIDER`   | Invalid payment provider      |
+| `PAYMENT_NOT_FOUND`      | Payment not found             |
+| `SUBSCRIPTION_NOT_FOUND` | Subscription not found        |
+| `INVALID_CALLBACK_TOKEN` | Invalid webhook token         |
+| `XENDIT_ERROR`           | Xendit API error              |
+| `MIDTRANS_ERROR`         | Midtrans API error            |
+| `MISSING_CARD_DETAILS`   | Missing required card details |

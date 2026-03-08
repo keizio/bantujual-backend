@@ -17,6 +17,8 @@ import {
   CancelSubscriptionDto,
   CreatePaymentMethodDto,
   CreatePaymentSubscriptionDto,
+  CreatePaymentLinkDto,
+  SavePaymentMethodDto,
 } from '../dto/billing.dto';
 import { PaymentClientService } from '../../payment/services/payment-client.service';
 import {
@@ -407,6 +409,119 @@ export class BillingService {
       );
     }
     return updated;
+  }
+
+  async createPaymentLink(
+    userId: string,
+    dto: CreatePaymentLinkDto,
+  ): Promise<{ subscription: Subscription; checkoutUrl?: string }> {
+    const plan = await this.getPlanById(dto.planId);
+
+    if (!this.paymentClientService.isConfigured()) {
+      throw new InternalServerErrorException('Payment app is not configured');
+    }
+
+    const existingSubscription = await this.getCurrentSubscription(userId);
+
+    const startDate = new Date();
+    const endDate = new Date();
+    endDate.setFullYear(endDate.getFullYear() + 1);
+
+    const paymentSubscription =
+      await this.paymentClientService.createPaymentLink({
+        amount: Number(plan.price),
+        provider: dto.provider as PaymentProvider,
+        applicationOrderId: existingSubscription?.id,
+        customerEmail: dto.customerEmail,
+        customerPhone: dto.customerPhone,
+        customerName: dto.customerName,
+        description: dto.description || `Subscription to ${plan.name} plan`,
+        successRedirectUrl: dto.successRedirectUrl,
+        failureRedirectUrl: dto.failureRedirectUrl,
+        metadata: { userId, planId: plan.id },
+        xenditOptions: dto.xenditOptions,
+        midtransOptions: dto.midtransOptions,
+      });
+
+    let subscription: Subscription;
+
+    if (existingSubscription) {
+      await this.subscriptionRepository.update(existingSubscription.id, {
+        planId: plan.id,
+        status: this.mapPaymentStatusToSubscription(paymentSubscription.status),
+        startDate: new Date(paymentSubscription.createdAt),
+        amount: plan.price,
+        stripeSubscriptionId: paymentSubscription.externalId,
+      });
+      subscription = (await this.subscriptionRepository.findOne({
+        where: { id: existingSubscription.id },
+      })) as Subscription;
+    } else {
+      subscription = this.subscriptionRepository.create({
+        userId,
+        planId: plan.id,
+        status: this.mapPaymentStatusToSubscription(paymentSubscription.status),
+        startDate: new Date(paymentSubscription.createdAt),
+        endDate,
+        nextBillingDate: endDate,
+        amount: plan.price,
+        stripeSubscriptionId: paymentSubscription.externalId,
+      });
+      await this.subscriptionRepository.save(subscription);
+    }
+
+    await this.createHistoryEntry(
+      userId,
+      plan.name,
+      'active',
+      Number(plan.price),
+      paymentSubscription.externalId,
+      'payment_link_created',
+    );
+
+    return {
+      subscription,
+      checkoutUrl: paymentSubscription.checkoutUrl,
+    };
+  }
+
+  async savePaymentMethod(
+    userId: string,
+    dto: SavePaymentMethodDto,
+  ): Promise<{
+    paymentTokenId?: string;
+    savedTokenId?: string;
+    status: string;
+    message: string;
+  }> {
+    if (!this.paymentClientService.isConfigured()) {
+      throw new InternalServerErrorException('Payment app is not configured');
+    }
+
+    const result = await this.paymentClientService.savePaymentMethod({
+      provider: dto.provider as PaymentProvider,
+      xenditChannelCode: dto.xenditChannelCode,
+      xenditChannelProperties: dto.xenditChannelProperties,
+      customer: dto.customer,
+      country: dto.country,
+      currency: dto.currency,
+      cardNumber: dto.cardNumber,
+      cardExpMonth: dto.cardExpMonth,
+      cardExpYear: dto.cardExpYear,
+    });
+
+    if (result.status === 'SUCCESS' || result.status === 'ACTIVE') {
+      const existingMethods = await this.getPaymentMethods(userId);
+      const isDefault = existingMethods.length === 0;
+
+      await this.addPaymentMethod(userId, {
+        stripePaymentMethodId:
+          result.paymentTokenId || result.savedTokenId || '',
+        setAsDefault: isDefault,
+      } as CreatePaymentMethodDto);
+    }
+
+    return result;
   }
 
   async handlePaymentWebhook(payload: any): Promise<void> {

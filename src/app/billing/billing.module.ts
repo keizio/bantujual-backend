@@ -4,6 +4,7 @@ import { PassportModule } from '@nestjs/passport';
 import { JwtModule } from '@nestjs/jwt';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { BillingController } from './controllers/billing.controller';
+import { BillingWebhookController } from './controllers/billing-webhook.controller';
 import { BillingService } from './services/billing.service';
 import {
   SubscriptionPlan,
@@ -34,7 +35,7 @@ import { PaymentModule } from '../payment/payment.module';
     }),
     PaymentModule,
   ],
-  controllers: [BillingController],
+  controllers: [BillingController, BillingWebhookController],
   providers: [BillingService],
   exports: [BillingService],
 })

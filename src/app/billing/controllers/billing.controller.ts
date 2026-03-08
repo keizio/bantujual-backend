@@ -7,8 +7,6 @@ import {
   Body,
   Param,
   UseGuards,
-  HttpCode,
-  HttpStatus,
 } from '@nestjs/common';
 import { BillingService } from '../services/billing.service';
 import {
@@ -16,6 +14,8 @@ import {
   CancelSubscriptionDto,
   CreatePaymentMethodDto,
   CreatePaymentSubscriptionDto,
+  CreatePaymentLinkDto,
+  SavePaymentMethodDto,
 } from '../dto/billing.dto';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { Auth } from '../../../common/decorators/auth.decorator';
@@ -194,5 +194,33 @@ export class BillingController {
   @ApiResponse({ status: 404, description: 'No subscription found' })
   async resumePaymentSubscription(@Auth() req: IAuthenticatedRequest) {
     return this.billingService.resumePaymentSubscription(req.user.id);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth('JWT-auth')
+  @Post('subscription/payment-link')
+  @ApiOperation({ summary: 'Create payment link for subscription' })
+  @ApiResponse({ status: 201, description: 'Payment link created' })
+  @ApiResponse({ status: 400, description: 'Invalid request' })
+  @ApiBody({ type: CreatePaymentLinkDto })
+  async createPaymentLink(
+    @Auth() req: IAuthenticatedRequest,
+    @Body() dto: CreatePaymentLinkDto,
+  ) {
+    return this.billingService.createPaymentLink(req.user.id, dto);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth('JWT-auth')
+  @Post('payment-methods/save')
+  @ApiOperation({ summary: 'Save payment method for future use' })
+  @ApiResponse({ status: 201, description: 'Payment method saved' })
+  @ApiResponse({ status: 400, description: 'Invalid request' })
+  @ApiBody({ type: SavePaymentMethodDto })
+  async savePaymentMethod(
+    @Auth() req: IAuthenticatedRequest,
+    @Body() dto: SavePaymentMethodDto,
+  ) {
+    return this.billingService.savePaymentMethod(req.user.id, dto);
   }
 }
