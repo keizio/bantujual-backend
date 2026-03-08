@@ -7,6 +7,7 @@ import {
   UpdateLeadStatusDto,
   CreateInteractionDto,
   ConvertToInvoiceDto,
+  CreateLeadDto,
 } from '../dto/lead.dto';
 import { LeadDetectionService } from './lead-detection.service';
 import { InvoicesService } from '../../invoices/services/invoices.service';
@@ -21,6 +22,15 @@ export class LeadsService {
     private leadDetectionService: LeadDetectionService,
     private invoicesService: InvoicesService,
   ) {}
+
+  async create(createLeadDto: CreateLeadDto): Promise<Lead> {
+    const lead = this.leadRepository.create({
+      ...createLeadDto,
+      status: 'new',
+      processedAt: new Date(),
+    });
+    return this.leadRepository.save(lead);
+  }
 
   async findAllByUser(userId: string): Promise<Lead[]> {
     return this.leadRepository.find({

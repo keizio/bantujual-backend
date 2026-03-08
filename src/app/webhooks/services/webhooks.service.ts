@@ -5,6 +5,7 @@ import { InvoicesService } from '../../invoices/services/invoices.service';
 import { LeadsService } from '../../leads/services/leads.service';
 import { LeadDetectionService } from '../../leads/services/lead-detection.service';
 import { NotificationsService } from '../../notifications/services/notifications.service';
+import { IntegrationsService } from '../../integrations/services/integrations.service';
 import {
   StripeInvoice,
   StripeSubscription,
@@ -14,6 +15,7 @@ import {
   InstagramWebhookPayload,
   WhatsAppWebhookPayload,
   TwitterWebhookPayload,
+  FacebookWebhookPayload,
 } from '../../../common/interfaces/webhook.interface';
 
 @Injectable()
@@ -26,6 +28,7 @@ export class WebhooksService {
     private leadsService: LeadsService,
     private leadDetectionService: LeadDetectionService,
     private notificationsService: NotificationsService,
+    private integrationsService: IntegrationsService,
   ) {}
 
   async handleStripeWebhook(
@@ -511,73 +514,328 @@ export class WebhooksService {
     this.logger.log('Processing Instagram webhook');
 
     for (const entry of payload.entry || []) {
-      for (const message of entry.messaging || []) {
-        const messageText = message.message?.text;
-        const senderId = message.sender?.id;
+      const instagramAccountId = entry.id;
 
-        if (messageText && senderId) {
-          const analysis = await this.leadDetectionService.processMessage(
-            'instagram',
+      for (const messagingEvent of entry.messaging || []) {
+        const senderId = messagingEvent.sender?.id;
+        const messageId = messagingEvent.message?.mid;
+        const messageText = messagingEvent.message?.text;
+        const postback = messagingEvent.postback;
+        const attachments = messagingEvent.message?.attachments;
+
+        if (postback && senderId) {
+          await this.processInstagramPostback(
+            instagramAccountId,
+            senderId,
+            postback,
+          );
+          continue;
+        }
+
+        if (!messageText && (!attachments || attachments.length === 0)) {
+          continue;
+        }
+
+        if (senderId && messageId) {
+          await this.createLeadFromInstagramMessage(
+            instagramAccountId,
+            senderId,
+            messageId,
             messageText,
-            { id: senderId },
+            attachments,
           );
-
-          this.logger.log(
-            `Instagram lead detected: ${senderId}, intent: ${analysis.intent}, confidence: ${analysis.confidence}`,
-          );
-
-          if (!analysis.isSpam) {
-            await this.notificationsService.send('system', {
-              type: 'new_lead',
-              userId: 'system',
-              data: {
-                platform: 'instagram',
-                senderId,
-                message: messageText,
-                intent: analysis.intent,
-                confidence: analysis.confidence,
-              },
-            });
-          }
         }
       }
     }
   }
 
-  async handleFacebookWebhook(payload: InstagramWebhookPayload): Promise<void> {
+  private async processInstagramPostback(
+    instagramAccountId: string,
+    senderId: string,
+    postback: { mid: string; title: string; payload?: string },
+  ): Promise<void> {
+    const integration = await this.integrationsService.findByPlatformUserId(
+      'instagram',
+      instagramAccountId,
+    );
+
+    if (!integration) {
+      this.logger.warn(
+        `No integration found for Instagram account: ${instagramAccountId}`,
+      );
+      return;
+    }
+
+    const messageText = `Postback: ${postback.title} (${postback.payload || 'no payload'})`;
+    const analysis = await this.leadDetectionService.processMessage(
+      'instagram',
+      messageText,
+      { id: senderId },
+    );
+
+    this.logger.log(`Instagram postback from ${senderId}: ${postback.title}`);
+
+    if (!analysis.isSpam) {
+      await this.leadsService.create({
+        userId: integration.userId,
+        platform: 'instagram',
+        platformMessageId: postback.mid,
+        authorName: senderId,
+        authorUsername: senderId,
+        message: messageText,
+        intent: analysis.intent,
+        confidenceScore: analysis.confidence,
+        extractedData: analysis.extractedData,
+      });
+
+      await this.notificationsService.send(integration.userId, {
+        type: 'new_lead',
+        userId: integration.userId,
+        data: {
+          platform: 'instagram',
+          senderId,
+          message: messageText,
+          intent: analysis.intent,
+          confidence: analysis.confidence,
+        },
+      });
+    }
+  }
+
+  private async createLeadFromInstagramMessage(
+    instagramAccountId: string,
+    senderId: string,
+    messageId: string,
+    messageText?: string,
+    attachments?: Array<{ type: string; payload: { url?: string } }>,
+  ): Promise<void> {
+    const integration = await this.integrationsService.findByPlatformUserId(
+      'instagram',
+      instagramAccountId,
+    );
+
+    if (!integration) {
+      this.logger.warn(
+        `No integration found for Instagram account: ${instagramAccountId}`,
+      );
+      return;
+    }
+
+    let processedMessage = messageText || '';
+    const creds = integration.credentials as Record<string, any> | null;
+    const senderUsername = creds?.instagramUsername || senderId;
+
+    if (attachments && attachments.length > 0) {
+      const attachmentInfo = attachments
+        .map((a) => `[${a.type}: ${a.payload?.url || 'no url'}]`)
+        .join(', ');
+      processedMessage = messageText
+        ? `${messageText} ${attachmentInfo}`
+        : attachmentInfo;
+    }
+
+    const analysis = await this.leadDetectionService.processMessage(
+      'instagram',
+      processedMessage,
+      { id: senderId, username: senderUsername },
+    );
+
+    this.logger.log(
+      `Instagram lead detected: ${senderId}, intent: ${analysis.intent}, confidence: ${analysis.confidence}`,
+    );
+
+    if (!analysis.isSpam) {
+      const lead = await this.leadsService.create({
+        userId: integration.userId,
+        platform: 'instagram',
+        platformMessageId: messageId,
+        authorName: senderUsername,
+        authorUsername: senderUsername,
+        message: processedMessage,
+        intent: analysis.intent,
+        confidenceScore: analysis.confidence,
+        extractedData: analysis.extractedData,
+      });
+
+      await this.notificationsService.send(integration.userId, {
+        type: 'new_lead',
+        userId: integration.userId,
+        data: {
+          platform: 'instagram',
+          leadId: lead.id,
+          senderId,
+          message: processedMessage,
+          intent: analysis.intent,
+          confidence: analysis.confidence,
+        },
+      });
+    }
+  }
+
+  async handleFacebookWebhook(payload: FacebookWebhookPayload): Promise<void> {
     this.logger.log('Processing Facebook Messenger webhook');
 
     for (const entry of payload.entry || []) {
-      for (const message of entry.messaging || []) {
-        const messageText = message.message?.text;
-        const senderId = message.sender?.id;
+      const pageId = entry.id;
 
-        if (messageText && senderId) {
-          const analysis = await this.leadDetectionService.processMessage(
-            'facebook',
+      for (const messagingEvent of entry.messaging || []) {
+        const senderId = messagingEvent.sender?.id;
+        const messageId = messagingEvent.message?.mid;
+        const messageText = messagingEvent.message?.text;
+        const postback = messagingEvent.postback;
+        const attachments = messagingEvent.message?.attachments;
+
+        if (postback && senderId) {
+          await this.processFacebookPostback(pageId, senderId, postback);
+          continue;
+        }
+
+        if (!messageText && (!attachments || attachments.length === 0)) {
+          continue;
+        }
+
+        if (senderId && messageId) {
+          await this.createLeadFromFacebookMessage(
+            pageId,
+            senderId,
+            messageId,
             messageText,
-            { id: senderId },
+            attachments,
           );
-
-          this.logger.log(
-            `Facebook Messenger lead detected: ${senderId}, intent: ${analysis.intent}, confidence: ${analysis.confidence}`,
-          );
-
-          if (!analysis.isSpam) {
-            await this.notificationsService.send('system', {
-              type: 'new_lead',
-              userId: 'system',
-              data: {
-                platform: 'facebook',
-                senderId,
-                message: messageText,
-                intent: analysis.intent,
-                confidence: analysis.confidence,
-              },
-            });
-          }
         }
       }
+    }
+  }
+
+  private async processFacebookPostback(
+    pageId: string,
+    senderId: string,
+    postback: { mid: string; title: string; payload?: string },
+  ): Promise<void> {
+    const integration = await this.integrationsService.findByPlatformUserId(
+      'facebook',
+      pageId,
+    );
+
+    if (!integration) {
+      this.logger.warn(`No integration found for Facebook page: ${pageId}`);
+      return;
+    }
+
+    const messageText = `Postback: ${postback.title} (${postback.payload || 'no payload'})`;
+    const analysis = await this.leadDetectionService.processMessage(
+      'facebook',
+      messageText,
+      { id: senderId },
+    );
+
+    this.logger.log(`Facebook postback from ${senderId}: ${postback.title}`);
+
+    if (!analysis.isSpam) {
+      await this.leadsService.create({
+        userId: integration.userId,
+        platform: 'facebook',
+        platformMessageId: postback.mid,
+        authorName: senderId,
+        message: messageText,
+        intent: analysis.intent,
+        confidenceScore: analysis.confidence,
+        extractedData: analysis.extractedData,
+      });
+
+      await this.notificationsService.send(integration.userId, {
+        type: 'new_lead',
+        userId: integration.userId,
+        data: {
+          platform: 'facebook',
+          senderId,
+          message: messageText,
+          intent: analysis.intent,
+          confidence: analysis.confidence,
+        },
+      });
+    }
+  }
+
+  private async createLeadFromFacebookMessage(
+    pageId: string,
+    senderId: string,
+    messageId: string,
+    messageText?: string,
+    attachments?: Array<{
+      type: string;
+      payload: { url?: string; sticker_id?: string };
+    }>,
+  ): Promise<void> {
+    const integration = await this.integrationsService.findByPlatformUserId(
+      'facebook',
+      pageId,
+    );
+
+    if (!integration) {
+      this.logger.warn(`No integration found for Facebook page: ${pageId}`);
+      return;
+    }
+
+    let processedMessage = messageText || '';
+    const creds = integration.credentials as Record<string, any> | null;
+    const senderUsername = creds?.facebookUserName || senderId;
+
+    if (attachments && attachments.length > 0) {
+      const attachmentInfo = attachments
+        .map((a) => {
+          if (a.type === 'image')
+            return `[Image: ${a.payload?.url || 'no url'}]`;
+          if (a.type === 'video')
+            return `[Video: ${a.payload?.url || 'no url'}]`;
+          if (a.type === 'audio') return '[Audio]';
+          if (a.type === 'file') return `[File: ${a.payload?.url || 'no url'}]`;
+          if (a.type === 'fallback') return '[Link preview]';
+          if (a.type === 'sticker')
+            return `[Sticker: ${a.payload?.sticker_id}]`;
+          return `[${a.type}]`;
+        })
+        .join(', ');
+      processedMessage = messageText
+        ? `${messageText} ${attachmentInfo}`
+        : attachmentInfo;
+    }
+
+    const analysis = await this.leadDetectionService.processMessage(
+      'facebook',
+      processedMessage,
+      { id: senderId, username: senderUsername },
+    );
+
+    this.logger.log(
+      `Facebook Messenger lead detected: ${senderId}, intent: ${analysis.intent}, confidence: ${analysis.confidence}`,
+    );
+
+    if (!analysis.isSpam) {
+      const lead = await this.leadsService.create({
+        userId: integration.userId,
+        platform: 'facebook',
+        platformMessageId: messageId,
+        authorName: senderUsername,
+        authorUsername: senderUsername,
+        message: processedMessage,
+        intent: analysis.intent,
+        confidenceScore: analysis.confidence,
+        extractedData: analysis.extractedData,
+      });
+
+      await this.notificationsService.send(integration.userId, {
+        type: 'new_lead',
+        userId: integration.userId,
+        data: {
+          platform: 'facebook',
+          leadId: lead.id,
+          senderId,
+          message: processedMessage,
+          intent: analysis.intent,
+          confidence: analysis.confidence,
+        },
+      });
     }
   }
 

@@ -125,3 +125,84 @@ export class ConvertToInvoiceDto {
   @IsDateString()
   dueDate?: string;
 }
+
+export class CreateLeadDto {
+  @ApiProperty()
+  @IsString()
+  userId: string;
+
+  @ApiProperty({
+    enum: ['instagram', 'whatsapp', 'twitter', 'tiktok', 'facebook'],
+  })
+  @IsEnum(['instagram', 'whatsapp', 'twitter', 'tiktok', 'facebook'])
+  platform: 'instagram' | 'whatsapp' | 'twitter' | 'tiktok' | 'facebook';
+
+  @ApiProperty()
+  @IsString()
+  platformMessageId: string;
+
+  @ApiProperty()
+  @IsString()
+  authorName: string;
+
+  @ApiProperty({ required: false })
+  @IsOptional()
+  @IsString()
+  authorUsername?: string;
+
+  @ApiProperty({ required: false })
+  @IsOptional()
+  @IsString()
+  authorAvatar?: string;
+
+  @ApiProperty()
+  @IsString()
+  message: string;
+
+  @ApiProperty({ required: false })
+  @IsOptional()
+  @IsString()
+  originalMessage?: string;
+
+  @ApiProperty({
+    enum: [
+      'high_interest',
+      'price_request',
+      'problem_match',
+      'enterprise_request',
+      'support',
+      'general',
+    ],
+  })
+  @IsEnum([
+    'high_interest',
+    'price_request',
+    'problem_match',
+    'enterprise_request',
+    'support',
+    'general',
+  ])
+  intent:
+    | 'high_interest'
+    | 'price_request'
+    | 'problem_match'
+    | 'enterprise_request'
+    | 'support'
+    | 'general';
+
+  @ApiProperty()
+  @IsNumber()
+  confidenceScore: number;
+
+  @ApiProperty({ required: false })
+  @IsOptional()
+  @IsObject()
+  extractedData?: {
+    name?: string;
+    email?: string;
+    phone?: string;
+    company?: string;
+    budget?: string;
+    timeline?: string;
+  };
+}

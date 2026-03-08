@@ -51,19 +51,87 @@ export interface MidtransTransaction {
   gross_amount: string;
 }
 
-export interface InstagramMessaging {
+export interface FacebookMessage {
+  mid: string;
+  text?: string;
+  quick_reply?: {
+    payload: string;
+  };
+  reply_to?: {
+    mid: string;
+    is_self_reply: boolean;
+  };
+  attachments?: Array<{
+    type: string;
+    payload: {
+      url?: string;
+      sticker_id?: string;
+    };
+  }>;
+}
+
+export interface FacebookMessaging {
   sender: { id: string };
   recipient?: { id: string };
-  message?: { text: string; mid: string };
+  timestamp: number;
+  message?: FacebookMessage;
+  postback?: {
+    mid: string;
+    title: string;
+    payload?: string;
+    referral?: {
+      ref: string;
+      source: string;
+      type: string;
+    };
+  };
+}
+
+export interface FacebookWebhookEntry {
+  id: string;
+  time: number;
+  messaging: FacebookMessaging[];
+}
+
+export interface FacebookWebhookPayload {
+  object: 'page';
+  entry: FacebookWebhookEntry[];
+}
+
+export interface InstagramMessage {
+  mid: string;
+  text?: string;
+  attachments?: Array<{
+    type: string;
+    payload: {
+      url?: string;
+    };
+  }>;
+  quick_reply?: {
+    payload: string;
+  };
+}
+
+export interface InstagramMessaging {
+  sender: { id: string };
+  recipient: { id: string };
+  timestamp: number;
+  message?: InstagramMessage;
+  postback?: {
+    mid: string;
+    title: string;
+    payload?: string;
+  };
 }
 
 export interface InstagramWebhookEntry {
   id: string;
+  time: number;
   messaging: InstagramMessaging[];
 }
 
 export interface InstagramWebhookPayload {
-  object: string;
+  object: 'instagram';
   entry: InstagramWebhookEntry[];
 }
 
@@ -108,4 +176,88 @@ export interface TwitterTweet {
 
 export interface TwitterWebhookPayload {
   tweet_create_events?: TwitterTweet[];
+}
+
+export interface FacebookMessage {
+  mid: string;
+  text?: string;
+  quick_reply?: {
+    payload: string;
+  };
+  reply_to?: {
+    mid: string;
+    is_self_reply: boolean;
+  };
+  attachments?: Array<{
+    type: string;
+    payload: {
+      url?: string;
+      sticker_id?: string;
+    };
+  }>;
+}
+
+export interface FacebookMessaging {
+  sender: { id: string };
+  recipient?: { id: string };
+  timestamp: number;
+  message?: FacebookMessage;
+  postback?: {
+    mid: string;
+    title: string;
+    payload?: string;
+    referral?: {
+      ref: string;
+      source: string;
+      type: string;
+    };
+  };
+}
+
+export interface FacebookWebhookEntry {
+  id: string;
+  time: number;
+  messaging: FacebookMessaging[];
+}
+
+export interface FacebookWebhookPayload {
+  object: 'page';
+  entry: FacebookWebhookEntry[];
+}
+
+export interface InstagramMessage {
+  mid: string;
+  text?: string;
+  attachments?: Array<{
+    type: string;
+    payload: {
+      url?: string;
+    };
+  }>;
+  quick_reply?: {
+    payload: string;
+  };
+}
+
+export interface InstagramMessaging {
+  sender: { id: string };
+  recipient: { id: string };
+  timestamp: number;
+  message?: InstagramMessage;
+  postback?: {
+    mid: string;
+    title: string;
+    payload?: string;
+  };
+}
+
+export interface InstagramWebhookEntry {
+  id: string;
+  time: number;
+  messaging: InstagramMessaging[];
+}
+
+export interface InstagramWebhookPayload {
+  object: 'instagram';
+  entry: InstagramWebhookEntry[];
 }

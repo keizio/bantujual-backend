@@ -26,6 +26,7 @@ import {
   InstagramWebhookPayload,
   WhatsAppWebhookPayload,
   TwitterWebhookPayload,
+  FacebookWebhookPayload,
 } from '../../../common/interfaces/webhook.interface';
 
 interface StripeWebhookBody {
@@ -199,7 +200,7 @@ export class WebhooksController {
   @ApiOperation({ summary: 'Handle Facebook webhook events' })
   @ApiResponse({ status: 200, description: 'Webhook processed' })
   async handleFacebookWebhook(@Body() payload: any) {
-    const webhookPayload = payload as InstagramWebhookPayload;
+    const webhookPayload = payload as FacebookWebhookPayload;
     await this.webhooksService.handleFacebookWebhook(webhookPayload);
     return { success: true };
   }

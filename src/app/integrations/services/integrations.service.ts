@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-unsafe-call */
 /* eslint-disable @typescript-eslint/no-unsafe-member-access */
 /* eslint-disable @typescript-eslint/no-unsafe-argument */
 /* eslint-disable @typescript-eslint/no-unsafe-assignment */
@@ -61,6 +60,32 @@ export class IntegrationsService {
     return this.integrationRepository.findOne({
       where: { provider: provider as any, userId },
     });
+  }
+
+  async findByPlatformUserId(
+    provider: 'instagram' | 'facebook',
+    platformUserId: string,
+  ): Promise<Integration | null> {
+    const integrations = await this.integrationRepository
+      .createQueryBuilder('integration')
+      .where('integration.provider = :provider', { provider })
+      .andWhere('integration.status = :status', { status: 'connected' })
+      .getMany();
+
+    for (const integration of integrations) {
+      const creds = integration.credentials as Record<string, any> | null;
+      if (creds) {
+        if (
+          (provider === 'instagram' &&
+            creds.instagramUserId === platformUserId) ||
+          (provider === 'facebook' && creds.facebookUserId === platformUserId)
+        ) {
+          return integration;
+        }
+      }
+    }
+
+    return null;
   }
 
   async connect(
