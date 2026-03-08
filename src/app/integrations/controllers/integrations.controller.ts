@@ -45,11 +45,11 @@ export class IntegrationsController {
       'http://localhost:3000/integrations/facebook/callback',
     );
     const scope = encodeURIComponent(
-      'email,pages_show_list,pages_read_engagement,instagram_basic,instagram_manage_messages',
+      'email,pages_show_list,pages_read_engagement,pages_messaging,pages_manage_metadata,instagram_basic,instagram_manage_messages',
     );
     const state = req?.user?.id || 'guest';
 
-    const facebookAuthUrl = `https://www.facebook.com/v18.0/dialog/oauth?client_id=${clientId}&redirect_uri=${redirectUri}&scope=${scope}&state=${state}`;
+    const facebookAuthUrl = `https://www.facebook.com/v25.0/dialog/oauth?client_id=${clientId}&redirect_uri=${redirectUri}&scope=${scope}&state=${state}`;
 
     return { url: facebookAuthUrl };
   }
