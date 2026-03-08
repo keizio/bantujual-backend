@@ -25,7 +25,7 @@ import {
   ApiQuery,
 } from '@nestjs/swagger';
 import type { IAuthenticatedRequest } from 'src/common/interfaces/auth-request.interface';
-import { Request } from 'express';
+import type { Request } from 'express';
 
 interface GoogleTokenResponse {
   access_token: string;

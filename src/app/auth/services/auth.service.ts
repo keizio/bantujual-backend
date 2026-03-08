@@ -12,7 +12,7 @@ import { RegisterDto } from '../dto/register.dto';
 import { LoginDto } from '../dto/login.dto';
 import { UsersService } from '../../users/services/users.service';
 import { MailService } from '../../mail/services/mail.service';
-import { Request } from 'express';
+import type { Request } from 'express';
 
 @Injectable()
 export class AuthService {
