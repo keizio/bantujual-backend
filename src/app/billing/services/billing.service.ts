@@ -845,7 +845,6 @@ export class BillingService {
     this.logger.log(`Calling payment API to save payment method`);
     const result = await this.paymentClientService.savePaymentMethod({
       provider: dto.provider as PaymentProvider,
-      xenditChannelCode: 'CARDS',
       xenditChannelProperties: dto.xenditChannelProperties,
       customer: dto.customer,
       country: dto.country,

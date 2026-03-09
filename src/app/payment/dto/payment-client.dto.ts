@@ -546,11 +546,6 @@ export class SavePaymentMethodDto {
   @IsEnum(PaymentProvider)
   provider: PaymentProvider;
 
-  @ApiPropertyOptional({ example: 'CARDS' })
-  @IsOptional()
-  @IsString()
-  xenditChannelCode?: string;
-
   @ApiPropertyOptional()
   @IsOptional()
   @ValidateNested()
