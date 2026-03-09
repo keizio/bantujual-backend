@@ -43,16 +43,22 @@ export class BillingService {
   ) {}
 
   async getPlans(): Promise<SubscriptionPlan[]> {
-    return this.planRepository.find({
+    this.logger.debug('Fetching all active subscription plans');
+    const plans = await this.planRepository.find({
       where: { isActive: true },
       order: { price: 'ASC' },
     });
+    this.logger.debug(`Found ${plans.length} active subscription plans`);
+    return plans;
   }
 
   async getFreePlan(): Promise<SubscriptionPlan | null> {
-    return this.planRepository.findOne({
+    this.logger.debug('Fetching Free plan');
+    const plan = await this.planRepository.findOne({
       where: { name: 'Free', isActive: true },
     });
+    this.logger.debug(`Free plan found: ${plan ? plan.id : 'none'}`);
+    return plan;
   }
 
   private detectCardBrand(cardNumber: string): string {
@@ -89,19 +95,31 @@ export class BillingService {
   }
 
   async createFreeSubscription(userId: string): Promise<Subscription> {
+    this.logger.log(`Creating free subscription for user ${userId}`);
+
     const freePlan = await this.getFreePlan();
     if (!freePlan) {
+      this.logger.error('Free plan not found in database');
       throw new NotFoundException('Free plan not found');
     }
 
+    this.logger.debug(`Free plan: ${freePlan.id}, price: ${freePlan.price}`);
+
     const existingSubscription = await this.getCurrentSubscription(userId);
     if (existingSubscription) {
+      this.logger.log(
+        `User ${userId} already has subscription ${existingSubscription.id}, returning existing`,
+      );
       return existingSubscription;
     }
 
     const startDate = new Date();
     const endDate = new Date();
     endDate.setFullYear(endDate.getFullYear() + 1);
+
+    this.logger.debug(
+      `Subscription period: ${startDate.toISOString()} to ${endDate.toISOString()}`,
+    );
 
     const subscription = this.subscriptionRepository.create({
       userId,
@@ -114,6 +132,7 @@ export class BillingService {
     });
 
     await this.subscriptionRepository.save(subscription);
+    this.logger.debug(`Saved subscription: ${subscription.id}`);
 
     await this.createHistoryEntry(
       userId,
@@ -126,24 +145,34 @@ export class BillingService {
       'free_subscription_created',
     );
 
-    this.logger.log(`Created free subscription for user ${userId}`);
+    this.logger.log(
+      `Created free subscription ${subscription.id} for user ${userId}`,
+    );
     return subscription;
   }
 
   async getPlanById(planId: string): Promise<SubscriptionPlan> {
+    this.logger.debug(`Fetching plan by ID: ${planId}`);
     const plan = await this.planRepository.findOne({ where: { id: planId } });
     if (!plan) {
+      this.logger.warn(`Plan not found: ${planId}`);
       throw new NotFoundException(`Plan with ID ${planId} not found`);
     }
+    this.logger.debug(`Found plan: ${plan.name}, price: ${plan.price}`);
     return plan;
   }
 
   async getCurrentSubscription(userId: string): Promise<Subscription | null> {
-    return this.subscriptionRepository.findOne({
+    this.logger.debug(`Fetching current subscription for user: ${userId}`);
+    const subscription = await this.subscriptionRepository.findOne({
       where: { userId },
       relations: ['plan'],
       order: { createdAt: 'DESC' },
     });
+    this.logger.debug(
+      `Current subscription for user ${userId}: ${subscription ? subscription.id : 'none'}`,
+    );
+    return subscription;
   }
 
   async createOrUpdateSubscription(
@@ -168,24 +197,39 @@ export class BillingService {
   }
 
   async getSubscriptionHistory(userId: string): Promise<SubscriptionHistory[]> {
-    return this.historyRepository.find({
+    this.logger.debug(`Fetching subscription history for user: ${userId}`);
+    const history = await this.historyRepository.find({
       where: { userId },
       order: { createdAt: 'DESC' },
     });
+    this.logger.debug(
+      `Found ${history.length} history entries for user ${userId}`,
+    );
+    return history;
   }
 
   async getPaymentMethods(userId: string): Promise<PaymentMethod[]> {
-    return this.paymentMethodRepository.find({
+    this.logger.debug(`Fetching payment methods for user: ${userId}`);
+    const methods = await this.paymentMethodRepository.find({
       where: { userId, isActive: true },
       order: { isDefault: 'DESC', createdAt: 'DESC' },
     });
+    this.logger.debug(
+      `Found ${methods.length} payment methods for user ${userId}`,
+    );
+    return methods;
   }
 
   async addPaymentMethod(
     userId: string,
     dto: CreatePaymentMethodDto,
   ): Promise<PaymentMethod> {
+    this.logger.log(
+      `Adding payment method for user ${userId}, brand: ${dto.cardBrand}, last4: ${dto.last4}, setAsDefault: ${dto.setAsDefault}`,
+    );
+
     if (dto.setAsDefault) {
+      this.logger.debug(`Setting as default, clearing existing defaults`);
       await this.paymentMethodRepository.update(
         { userId, isDefault: true },
         { isDefault: false },
@@ -202,38 +246,58 @@ export class BillingService {
       tokenId: dto.tokenId,
     });
 
-    return this.paymentMethodRepository.save(paymentMethod);
+    const saved = await this.paymentMethodRepository.save(paymentMethod);
+    this.logger.log(`Saved payment method ${saved.id} for user ${userId}`);
+    return saved;
   }
 
   async removePaymentMethod(
     userId: string,
     paymentMethodId: string,
   ): Promise<void> {
+    this.logger.log(
+      `Removing payment method ${paymentMethodId} for user ${userId}`,
+    );
     const paymentMethod = await this.paymentMethodRepository.findOne({
       where: { id: paymentMethodId, userId },
     });
 
     if (!paymentMethod) {
+      this.logger.warn(
+        `Payment method ${paymentMethodId} not found for user ${userId}`,
+      );
       throw new NotFoundException('Payment method not found');
     }
 
     await this.paymentMethodRepository.update(paymentMethodId, {
       isActive: false,
     });
+    this.logger.log(
+      `Removed payment method ${paymentMethodId} for user ${userId}`,
+    );
   }
 
   async setDefaultPaymentMethod(
     userId: string,
     paymentMethodId: string,
   ): Promise<PaymentMethod> {
+    this.logger.log(
+      `Setting payment method ${paymentMethodId} as default for user ${userId}`,
+    );
     const paymentMethod = await this.paymentMethodRepository.findOne({
       where: { id: paymentMethodId, userId, isActive: true },
     });
 
     if (!paymentMethod) {
+      this.logger.warn(
+        `Payment method ${paymentMethodId} not found for user ${userId}`,
+      );
       throw new NotFoundException('Payment method not found');
     }
 
+    this.logger.debug(
+      `Clearing existing default payment methods for user ${userId}`,
+    );
     await this.paymentMethodRepository.update(
       { userId, isDefault: true },
       { isDefault: false },
@@ -247,6 +311,9 @@ export class BillingService {
       where: { id: paymentMethodId },
     });
     if (!updated) {
+      this.logger.error(
+        `Failed to retrieve updated payment method ${paymentMethodId}`,
+      );
       throw new InternalServerErrorException(
         'Failed to retrieve updated payment method',
       );
@@ -258,17 +325,34 @@ export class BillingService {
     userId: string,
     dto: CreatePaymentSubscriptionDto,
   ): Promise<{ subscription: Subscription; checkoutUrl?: string }> {
+    this.logger.log(
+      `Creating payment subscription for user ${userId}, plan: ${dto.planId}, provider: ${dto.provider}`,
+    );
+
     const plan = await this.getPlanById(dto.planId);
+    this.logger.debug(`Plan details: ${plan.name}, price: ${plan.price}`);
 
     if (!this.paymentClientService.isConfigured()) {
+      this.logger.error('Payment client is not configured');
       throw new InternalServerErrorException('Payment app is not configured');
     }
+    this.logger.debug('Payment client is configured');
 
     const existingSubscription = await this.getCurrentSubscription(userId);
+    this.logger.debug(
+      `Existing subscription: ${existingSubscription ? existingSubscription.id : 'none'}`,
+    );
 
     const startDate = new Date();
     const endDate = new Date();
     endDate.setFullYear(endDate.getFullYear() + 1);
+
+    this.logger.log(
+      `Calling payment API to create subscription: amount=${plan.price}, provider=${dto.provider}, billingCycle=MONTHLY`,
+    );
+    this.logger.debug(
+      `Payment API request: applicationSubscriptionId=${existingSubscription?.id}, xenditPaymentMethod=${dto.xenditPaymentMethod}, midtransPaymentMethod=${dto.midtransPaymentMethod}`,
+    );
 
     const paymentSubscription =
       await this.paymentClientService.createSubscription({
@@ -287,6 +371,13 @@ export class BillingService {
         endDate: endDate.toISOString(),
         metadata: { userId, planId: plan.id },
       });
+
+    this.logger.log(
+      `Payment API response: externalSubscriptionId=${paymentSubscription.externalSubscriptionId}, status=${paymentSubscription.status}, checkoutUrl=${paymentSubscription.checkoutUrl}`,
+    );
+    this.logger.debug(
+      `Payment API full response: ${JSON.stringify(paymentSubscription)}`,
+    );
 
     let subscription: Subscription;
 
@@ -310,6 +401,9 @@ export class BillingService {
     };
 
     if (existingSubscription) {
+      this.logger.log(
+        `Updating existing subscription ${existingSubscription.id} with new payment subscription`,
+      );
       await this.subscriptionRepository.update(existingSubscription.id, {
         planId: plan.id,
         status: this.mapPaymentStatusToSubscription(paymentSubscription.status),
@@ -327,6 +421,7 @@ export class BillingService {
         where: { id: existingSubscription.id },
       })) as Subscription;
     } else {
+      this.logger.log(`Creating new subscription for user ${userId}`);
       subscription = this.subscriptionRepository.create({
         userId,
         planId: plan.id,
@@ -344,6 +439,8 @@ export class BillingService {
       await this.subscriptionRepository.save(subscription);
     }
 
+    this.logger.debug(`Saved subscription: ${subscription.id}`);
+
     await this.createHistoryEntry(
       userId,
       plan.name,
@@ -355,6 +452,10 @@ export class BillingService {
       'payment_subscription_created',
     );
 
+    this.logger.log(
+      `Successfully created payment subscription ${subscription.id} for user ${userId}, checkoutUrl: ${paymentSubscription.checkoutUrl}`,
+    );
+
     return {
       subscription,
       checkoutUrl: paymentSubscription.checkoutUrl,
@@ -362,12 +463,20 @@ export class BillingService {
   }
 
   async cancelPaymentSubscription(userId: string): Promise<Subscription> {
+    this.logger.log(`Cancelling subscription for user ${userId}`);
+
     const subscription = await this.getCurrentSubscription(userId);
     if (!subscription) {
+      this.logger.warn(`No active subscription found for user ${userId}`);
       throw new NotFoundException('No active subscription found');
     }
 
+    this.logger.debug(
+      `Found subscription: ${subscription.id}, status: ${subscription.status}, provider: ${subscription.provider}`,
+    );
+
     if (!this.paymentClientService.isConfigured()) {
+      this.logger.error('Payment client is not configured');
       throw new InternalServerErrorException('Payment app is not configured');
     }
 
@@ -375,9 +484,15 @@ export class BillingService {
       subscription.provider === 'XENDIT' &&
       subscription.xenditSubscriptionId
     ) {
+      this.logger.log(
+        `Cancelling Xendit subscription: ${subscription.xenditSubscriptionId}`,
+      );
       try {
         await this.paymentClientService.cancelSubscription(
           subscription.xenditSubscriptionId,
+        );
+        this.logger.log(
+          `Successfully cancelled Xendit subscription ${subscription.xenditSubscriptionId}`,
         );
       } catch (error) {
         this.logger.warn(
@@ -388,9 +503,15 @@ export class BillingService {
       subscription.provider === 'MIDTRANS' &&
       subscription.midtransSubscriptionId
     ) {
+      this.logger.log(
+        `Cancelling Midtrans subscription: ${subscription.midtransSubscriptionId}`,
+      );
       try {
         await this.paymentClientService.cancelSubscription(
           subscription.midtransSubscriptionId,
+        );
+        this.logger.log(
+          `Successfully cancelled Midtrans subscription ${subscription.midtransSubscriptionId}`,
         );
       } catch (error) {
         this.logger.warn(
@@ -403,6 +524,9 @@ export class BillingService {
       status: 'cancelled',
       canceledAt: new Date(),
     });
+    this.logger.debug(
+      `Updated subscription ${subscription.id} status to cancelled`,
+    );
 
     await this.createHistoryEntry(
       userId,
@@ -417,20 +541,32 @@ export class BillingService {
 
     const updated = await this.getCurrentSubscription(userId);
     if (!updated) {
+      this.logger.error(
+        `Failed to retrieve updated subscription for user ${userId}`,
+      );
       throw new InternalServerErrorException(
         'Failed to retrieve updated subscription',
       );
     }
+    this.logger.log(`Successfully cancelled subscription ${subscription.id}`);
     return updated;
   }
 
   async pausePaymentSubscription(userId: string): Promise<Subscription> {
+    this.logger.log(`Pausing subscription for user ${userId}`);
+
     const subscription = await this.getCurrentSubscription(userId);
     if (!subscription) {
+      this.logger.warn(`No active subscription found for user ${userId}`);
       throw new NotFoundException('No active subscription found');
     }
 
+    this.logger.debug(
+      `Found subscription: ${subscription.id}, status: ${subscription.status}, provider: ${subscription.provider}`,
+    );
+
     if (!this.paymentClientService.isConfigured()) {
+      this.logger.error('Payment client is not configured');
       throw new InternalServerErrorException('Payment app is not configured');
     }
 
@@ -440,16 +576,30 @@ export class BillingService {
         : subscription.midtransSubscriptionId;
 
     if (externalSubId) {
+      this.logger.log(
+        `Pausing payment subscription: ${externalSubId}, provider: ${subscription.provider}`,
+      );
       if (subscription.provider === 'XENDIT') {
         await this.paymentClientService.pauseSubscription(externalSubId);
+        this.logger.log(
+          `Successfully paused Xendit subscription ${externalSubId}`,
+        );
       } else if (subscription.provider === 'MIDTRANS') {
         await this.paymentClientService.pauseSubscription(externalSubId);
+        this.logger.log(
+          `Successfully paused Midtrans subscription ${externalSubId}`,
+        );
       }
+    } else {
+      this.logger.warn(`No external subscription ID found for pausing`);
     }
 
     await this.subscriptionRepository.update(subscription.id, {
       status: 'paused',
     });
+    this.logger.debug(
+      `Updated subscription ${subscription.id} status to paused`,
+    );
 
     await this.createHistoryEntry(
       userId,
@@ -464,20 +614,32 @@ export class BillingService {
 
     const updated = await this.getCurrentSubscription(userId);
     if (!updated) {
+      this.logger.error(
+        `Failed to retrieve updated subscription for user ${userId}`,
+      );
       throw new InternalServerErrorException(
         'Failed to retrieve updated subscription',
       );
     }
+    this.logger.log(`Successfully paused subscription ${subscription.id}`);
     return updated;
   }
 
   async resumePaymentSubscription(userId: string): Promise<Subscription> {
+    this.logger.log(`Resuming subscription for user ${userId}`);
+
     const subscription = await this.getCurrentSubscription(userId);
     if (!subscription) {
+      this.logger.warn(`No subscription found for user ${userId}`);
       throw new NotFoundException('No subscription found');
     }
 
+    this.logger.debug(
+      `Found subscription: ${subscription.id}, status: ${subscription.status}, provider: ${subscription.provider}`,
+    );
+
     if (!this.paymentClientService.isConfigured()) {
+      this.logger.error('Payment client is not configured');
       throw new InternalServerErrorException('Payment app is not configured');
     }
 
@@ -487,16 +649,30 @@ export class BillingService {
         : subscription.midtransSubscriptionId;
 
     if (externalSubId) {
+      this.logger.log(
+        `Resuming payment subscription: ${externalSubId}, provider: ${subscription.provider}`,
+      );
       if (subscription.provider === 'XENDIT') {
         await this.paymentClientService.resumeSubscription(externalSubId);
+        this.logger.log(
+          `Successfully resumed Xendit subscription ${externalSubId}`,
+        );
       } else if (subscription.provider === 'MIDTRANS') {
         await this.paymentClientService.resumeSubscription(externalSubId);
+        this.logger.log(
+          `Successfully resumed Midtrans subscription ${externalSubId}`,
+        );
       }
+    } else {
+      this.logger.warn(`No external subscription ID found for resuming`);
     }
 
     await this.subscriptionRepository.update(subscription.id, {
       status: 'active',
     });
+    this.logger.debug(
+      `Updated subscription ${subscription.id} status to active`,
+    );
 
     await this.createHistoryEntry(
       userId,
@@ -511,10 +687,14 @@ export class BillingService {
 
     const updated = await this.getCurrentSubscription(userId);
     if (!updated) {
+      this.logger.error(
+        `Failed to retrieve updated subscription for user ${userId}`,
+      );
       throw new InternalServerErrorException(
         'Failed to retrieve updated subscription',
       );
     }
+    this.logger.log(`Successfully resumed subscription ${subscription.id}`);
     return updated;
   }
 
@@ -522,17 +702,34 @@ export class BillingService {
     userId: string,
     dto: CreatePaymentLinkDto,
   ): Promise<{ subscription: Subscription; checkoutUrl?: string }> {
+    this.logger.log(
+      `Creating payment link for user ${userId}, plan: ${dto.planId}, provider: ${dto.provider}`,
+    );
+
     const plan = await this.getPlanById(dto.planId);
+    this.logger.debug(`Plan details: ${plan.name}, price: ${plan.price}`);
 
     if (!this.paymentClientService.isConfigured()) {
+      this.logger.error('Payment client is not configured');
       throw new InternalServerErrorException('Payment app is not configured');
     }
+    this.logger.debug('Payment client is configured');
 
     const existingSubscription = await this.getCurrentSubscription(userId);
+    this.logger.debug(
+      `Existing subscription: ${existingSubscription ? existingSubscription.id : 'none'}`,
+    );
 
     const startDate = new Date();
     const endDate = new Date();
     endDate.setFullYear(endDate.getFullYear() + 1);
+
+    this.logger.log(
+      `Calling payment API to create payment link: amount=${plan.price}, provider=${dto.provider}`,
+    );
+    this.logger.debug(
+      `Payment API request: customerEmail=${dto.customerEmail}, customerPhone=${dto.customerPhone}, customerName=${dto.customerName}`,
+    );
 
     const paymentSubscription =
       await this.paymentClientService.createPaymentLink({
@@ -550,6 +747,13 @@ export class BillingService {
         midtransOptions: dto.midtransOptions,
       });
 
+    this.logger.log(
+      `Payment API response: externalId=${paymentSubscription.externalId}, status=${paymentSubscription.status}, checkoutUrl=${paymentSubscription.checkoutUrl}`,
+    );
+    this.logger.debug(
+      `Payment API full response: ${JSON.stringify(paymentSubscription)}`,
+    );
+
     let subscription: Subscription;
 
     const providerData = {
@@ -566,6 +770,9 @@ export class BillingService {
     };
 
     if (existingSubscription) {
+      this.logger.log(
+        `Updating existing subscription ${existingSubscription.id} with new payment link`,
+      );
       await this.subscriptionRepository.update(existingSubscription.id, {
         planId: plan.id,
         status: this.mapPaymentStatusToSubscription(paymentSubscription.status),
@@ -577,6 +784,7 @@ export class BillingService {
         where: { id: existingSubscription.id },
       })) as Subscription;
     } else {
+      this.logger.log(`Creating new subscription for user ${userId}`);
       subscription = this.subscriptionRepository.create({
         userId,
         planId: plan.id,
@@ -616,10 +824,19 @@ export class BillingService {
     status: string;
     message: string;
   }> {
+    this.logger.log(
+      `Saving payment method for user ${userId}, provider: ${dto.provider}`,
+    );
+    this.logger.debug(
+      `Payment method request: xenditChannelCode=${dto.xenditChannelCode}, country=${dto.country}, currency=${dto.currency}`,
+    );
+
     if (!this.paymentClientService.isConfigured()) {
+      this.logger.error('Payment client is not configured');
       throw new InternalServerErrorException('Payment app is not configured');
     }
 
+    this.logger.log(`Calling payment API to save payment method`);
     const result = await this.paymentClientService.savePaymentMethod({
       provider: dto.provider as PaymentProvider,
       xenditChannelCode: dto.xenditChannelCode,
@@ -632,7 +849,15 @@ export class BillingService {
       cardExpYear: dto.cardExpYear,
     });
 
+    this.logger.log(
+      `Payment API response: status=${result.status}, message=${result.message}`,
+    );
+    this.logger.debug(`Payment API full response: ${JSON.stringify(result)}`);
+
     if (result.status === 'SUCCESS' || result.status === 'ACTIVE') {
+      this.logger.debug(
+        `Payment method saved successfully, adding to user records`,
+      );
       const existingMethods = await this.getPaymentMethods(userId);
       const isDefault = dto.setAsDefault ?? existingMethods.length === 0;
 
@@ -647,16 +872,30 @@ export class BillingService {
         last4,
         setAsDefault: isDefault,
       } as CreatePaymentMethodDto);
+      this.logger.log(
+        `Saved payment method for user ${userId}, isDefault: ${isDefault}`,
+      );
+    } else {
+      this.logger.warn(
+        `Payment method save failed for user ${userId}: ${result.message}`,
+      );
     }
 
     return result;
   }
 
   async handlePaymentWebhook(payload: any): Promise<void> {
+    this.logger.log(`Received payment webhook: ${JSON.stringify(payload)}`);
     const { subscriptionId, status, applicationSubscriptionId } = payload;
 
+    this.logger.debug(
+      `Webhook payload extracted: subscriptionId=${subscriptionId}, status=${status}, applicationSubscriptionId=${applicationSubscriptionId}`,
+    );
+
     if (!applicationSubscriptionId) {
-      this.logger.warn('No applicationSubscriptionId in webhook payload');
+      this.logger.warn(
+        'No applicationSubscriptionId in webhook payload, skipping',
+      );
       return;
     }
 
@@ -669,7 +908,12 @@ export class BillingService {
       return;
     }
 
+    this.logger.debug(
+      `Found subscription: ${subscription.id}, current status: ${subscription.status}`,
+    );
+
     const mappedStatus = this.mapPaymentStatusToSubscription(status);
+    this.logger.debug(`Mapped status from '${status}' to '${mappedStatus}'`);
 
     await this.subscriptionRepository.update(subscription.id, {
       status: mappedStatus,
@@ -677,6 +921,9 @@ export class BillingService {
         ? new Date(payload.nextBillingDate)
         : undefined,
     });
+    this.logger.debug(
+      `Updated subscription ${subscription.id} to status: ${mappedStatus}`,
+    );
 
     await this.createHistoryEntry(
       subscription.userId,
@@ -694,27 +941,36 @@ export class BillingService {
     );
 
     this.logger.log(
-      `Processed payment webhook for subscription ${subscription.id}: ${status}`,
+      `Processed payment webhook for subscription ${subscription.id}: ${status} -> ${mappedStatus}`,
     );
   }
 
   private mapPaymentStatusToSubscription(
     status: string,
   ): Subscription['status'] {
+    this.logger.debug(`Mapping payment status: '${status}'`);
+    let mappedStatus: Subscription['status'];
     switch (status) {
       case 'ACTIVE':
-        return 'active';
+        mappedStatus = 'active';
+        break;
       case 'PAUSED':
-        return 'paused';
+        mappedStatus = 'paused';
+        break;
       case 'CANCELLED':
-        return 'cancelled';
+        mappedStatus = 'cancelled';
+        break;
       case 'EXPIRED':
-        return 'expired';
+        mappedStatus = 'expired';
+        break;
       case 'FAILED':
-        return 'failed';
+        mappedStatus = 'failed';
+        break;
       default:
-        return 'trialing';
+        mappedStatus = 'trialing';
     }
+    this.logger.debug(`Mapped to: '${mappedStatus}'`);
+    return mappedStatus;
   }
 
   private async createHistoryEntry(
