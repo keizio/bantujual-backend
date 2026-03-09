@@ -115,7 +115,7 @@ export class BillingService {
 
     const startDate = new Date();
     const endDate = new Date();
-    endDate.setFullYear(endDate.getFullYear() + 1);
+    endDate.setMonth(endDate.getMonth() + 1);
 
     this.logger.debug(
       `Subscription period: ${startDate.toISOString()} to ${endDate.toISOString()}`,
@@ -345,7 +345,7 @@ export class BillingService {
 
     const startDate = new Date();
     const endDate = new Date();
-    endDate.setFullYear(endDate.getFullYear() + 1);
+    endDate.setMonth(endDate.getMonth() + 1);
 
     this.logger.log(
       `Calling payment API to create subscription: amount=${plan.price}, provider=${dto.provider}, billingCycle=MONTHLY`,
@@ -406,7 +406,7 @@ export class BillingService {
       );
       await this.subscriptionRepository.update(existingSubscription.id, {
         planId: plan.id,
-        status: this.mapPaymentStatusToSubscription(paymentSubscription.status),
+        status: 'pending',
         startDate: new Date(paymentSubscription.startDate),
         endDate: paymentSubscription.endDate
           ? new Date(paymentSubscription.endDate)
@@ -425,7 +425,7 @@ export class BillingService {
       subscription = this.subscriptionRepository.create({
         userId,
         planId: plan.id,
-        status: this.mapPaymentStatusToSubscription(paymentSubscription.status),
+        status: 'pending',
         startDate: new Date(paymentSubscription.startDate),
         endDate: paymentSubscription.endDate
           ? new Date(paymentSubscription.endDate)
@@ -441,10 +441,13 @@ export class BillingService {
 
     this.logger.debug(`Saved subscription: ${subscription.id}`);
 
+    const mappedStatus = this.mapPaymentStatusToSubscription(
+      paymentSubscription.status,
+    );
     await this.createHistoryEntry(
       userId,
       plan.name,
-      'active',
+      mappedStatus,
       Number(plan.price),
       paymentSubscription.externalSubscriptionId,
       dto.provider,
@@ -722,7 +725,7 @@ export class BillingService {
 
     const startDate = new Date();
     const endDate = new Date();
-    endDate.setFullYear(endDate.getFullYear() + 1);
+    endDate.setMonth(endDate.getMonth() + 1);
 
     this.logger.log(
       `Calling payment API to create payment link: amount=${plan.price}, provider=${dto.provider}`,
@@ -775,7 +778,7 @@ export class BillingService {
       );
       await this.subscriptionRepository.update(existingSubscription.id, {
         planId: plan.id,
-        status: this.mapPaymentStatusToSubscription(paymentSubscription.status),
+        status: 'pending',
         startDate: new Date(paymentSubscription.createdAt),
         amount: plan.price,
         ...providerData,
@@ -788,7 +791,7 @@ export class BillingService {
       subscription = this.subscriptionRepository.create({
         userId,
         planId: plan.id,
-        status: this.mapPaymentStatusToSubscription(paymentSubscription.status),
+        status: 'pending',
         startDate: new Date(paymentSubscription.createdAt),
         endDate,
         nextBillingDate: endDate,
@@ -798,10 +801,13 @@ export class BillingService {
       await this.subscriptionRepository.save(subscription);
     }
 
+    const mappedStatus = this.mapPaymentStatusToSubscription(
+      paymentSubscription.status,
+    );
     await this.createHistoryEntry(
       userId,
       plan.name,
-      'active',
+      mappedStatus,
       Number(plan.price),
       paymentSubscription.externalId,
       dto.provider,
@@ -886,21 +892,117 @@ export class BillingService {
 
   async handlePaymentWebhook(payload: any): Promise<void> {
     this.logger.log(`Received payment webhook: ${JSON.stringify(payload)}`);
-    const { subscriptionId, status, applicationSubscriptionId } = payload;
+    const {
+      paymentId,
+      externalId,
+      applicationOrderId,
+      status,
+      amount,
+      currency,
+      provider,
+      paymentMethod,
+      customerEmail,
+      description,
+      metadata,
+      processedAt,
+    } = payload;
 
     this.logger.debug(
-      `Webhook payload extracted: subscriptionId=${subscriptionId}, status=${status}, applicationSubscriptionId=${applicationSubscriptionId}`,
+      `Payment webhook payload: paymentId=${paymentId}, externalId=${externalId}, applicationOrderId=${applicationOrderId}, status=${status}`,
+    );
+
+    if (!applicationOrderId) {
+      this.logger.warn(
+        'No applicationOrderId in payment webhook payload, skipping',
+      );
+      return;
+    }
+
+    const subscription = await this.subscriptionRepository.findOne({
+      where: { id: applicationOrderId },
+      relations: ['plan'],
+    });
+
+    if (!subscription) {
+      this.logger.warn(
+        `Subscription not found for applicationOrderId: ${applicationOrderId}`,
+      );
+      this.logger.log(
+        `Payment ${externalId || paymentId} status: ${status}, amount: ${amount}`,
+      );
+      return;
+    }
+
+    this.logger.debug(
+      `Found subscription: ${subscription.id}, current status: ${subscription.status}`,
+    );
+
+    const mappedStatus = this.mapPaymentStatusToSubscription(status);
+    this.logger.debug(`Mapped status from '${status}' to '${mappedStatus}'`);
+
+    const updateData: any = {
+      status: mappedStatus,
+    };
+
+    if (mappedStatus === 'active') {
+      const newEndDate = new Date();
+      newEndDate.setMonth(newEndDate.getMonth() + 1);
+      updateData.endDate = newEndDate;
+      updateData.nextBillingDate = newEndDate;
+    }
+
+    await this.subscriptionRepository.update(subscription.id, updateData);
+    this.logger.debug(
+      `Updated subscription ${subscription.id} to status: ${mappedStatus}`,
+    );
+
+    await this.createHistoryEntry(
+      subscription.userId,
+      subscription.plan?.name || 'Unknown',
+      mappedStatus === 'active'
+        ? 'active'
+        : mappedStatus === 'cancelled'
+          ? 'cancelled'
+          : 'active',
+      Number(amount || subscription.amount),
+      externalId || paymentId,
+      provider as 'XENDIT' | 'MIDTRANS',
+      paymentMethod,
+      `payment_webhook_${status?.toLowerCase() || 'unknown'}`,
+    );
+
+    this.logger.log(
+      `Processed payment webhook for subscription ${subscription.id}: ${status} -> ${mappedStatus}`,
+    );
+  }
+
+  async handleSubscriptionWebhook(payload: any): Promise<void> {
+    this.logger.log(
+      `Received subscription webhook: ${JSON.stringify(payload)}`,
+    );
+    const {
+      subscriptionId,
+      status,
+      applicationSubscriptionId,
+      nextBillingDate,
+      startDate,
+      endDate,
+    } = payload;
+
+    this.logger.debug(
+      `Subscription webhook payload: subscriptionId=${subscriptionId}, status=${status}, applicationSubscriptionId=${applicationSubscriptionId}`,
     );
 
     if (!applicationSubscriptionId) {
       this.logger.warn(
-        'No applicationSubscriptionId in webhook payload, skipping',
+        'No applicationSubscriptionId in subscription webhook payload, skipping',
       );
       return;
     }
 
     const subscription = await this.subscriptionRepository.findOne({
       where: { id: applicationSubscriptionId },
+      relations: ['plan'],
     });
 
     if (!subscription) {
@@ -915,12 +1017,30 @@ export class BillingService {
     const mappedStatus = this.mapPaymentStatusToSubscription(status);
     this.logger.debug(`Mapped status from '${status}' to '${mappedStatus}'`);
 
-    await this.subscriptionRepository.update(subscription.id, {
+    const updateData: any = {
       status: mappedStatus,
-      nextBillingDate: payload.nextBillingDate
-        ? new Date(payload.nextBillingDate)
-        : undefined,
-    });
+    };
+
+    if (mappedStatus === 'active') {
+      const newEndDate = new Date();
+      newEndDate.setMonth(newEndDate.getMonth() + 1);
+      updateData.endDate = newEndDate;
+      updateData.nextBillingDate = nextBillingDate
+        ? new Date(nextBillingDate)
+        : newEndDate;
+    }
+
+    if (startDate) {
+      updateData.startDate = new Date(startDate);
+    }
+    if (endDate) {
+      updateData.endDate = new Date(endDate);
+    }
+    if (nextBillingDate) {
+      updateData.nextBillingDate = new Date(nextBillingDate);
+    }
+
+    await this.subscriptionRepository.update(subscription.id, updateData);
     this.logger.debug(
       `Updated subscription ${subscription.id} to status: ${mappedStatus}`,
     );
@@ -937,11 +1057,11 @@ export class BillingService {
       subscription.externalSubscriptionId,
       subscription.provider,
       subscription.paymentMethod,
-      `payment_webhook_${status.toLowerCase()}`,
+      `subscription_webhook_${status?.toLowerCase() || 'unknown'}`,
     );
 
     this.logger.log(
-      `Processed payment webhook for subscription ${subscription.id}: ${status} -> ${mappedStatus}`,
+      `Processed subscription webhook for ${subscription.id}: ${status} -> ${mappedStatus}`,
     );
   }
 
@@ -966,8 +1086,11 @@ export class BillingService {
       case 'FAILED':
         mappedStatus = 'failed';
         break;
+      case 'PENDING':
+        mappedStatus = 'pending';
+        break;
       default:
-        mappedStatus = 'trialing';
+        mappedStatus = 'pending';
     }
     this.logger.debug(`Mapped to: '${mappedStatus}'`);
     return mappedStatus;

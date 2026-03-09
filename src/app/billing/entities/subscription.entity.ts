@@ -31,7 +31,7 @@ export class Subscription {
   @JoinColumn({ name: 'planId' })
   plan: SubscriptionPlan;
 
-  @Column({ default: 'trialing' })
+  @Column({ default: 'pending' })
   status:
     | 'active'
     | 'cancelled'
@@ -39,7 +39,8 @@ export class Subscription {
     | 'trialing'
     | 'past_due'
     | 'paused'
-    | 'failed';
+    | 'failed'
+    | 'pending';
 
   @Column()
   startDate: Date;

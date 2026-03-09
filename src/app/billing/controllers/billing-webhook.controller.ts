@@ -15,16 +15,32 @@ import {
   ApiHeaders,
 } from '@nestjs/swagger';
 import { ConfigService } from '@nestjs/config';
-import { createHmac, timingSafeEqual } from 'crypto';
 import { BillingService } from '../services/billing.service';
 
-interface PaymentWebhookPayload {
+interface SubscriptionWebhookPayload {
   subscriptionId?: string;
-  paymentId?: string;
   applicationSubscriptionId?: string;
+  externalSubscriptionId?: string;
+  status?: string;
+  provider?: string;
+  paymentMethod?: string;
+  billingCycle?: string;
+  nextBillingDate?: string;
+  startDate?: string;
+  endDate?: string;
+  amount?: number;
+  currency?: string;
+  customerEmail?: string;
+  description?: string;
+  metadata?: Record<string, any>;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+interface PaymentWebhookPayload {
+  paymentId?: string;
   applicationOrderId?: string;
   externalId?: string;
-  externalSubscriptionId?: string;
   amount?: number;
   currency?: string;
   status?: string;
@@ -32,8 +48,6 @@ interface PaymentWebhookPayload {
   paymentMethod?: string;
   customerEmail?: string;
   description?: string;
-  billingCycle?: string;
-  nextBillingDate?: string;
   metadata?: Record<string, any>;
   processedAt?: string;
 }
@@ -48,38 +62,61 @@ export class BillingWebhookController {
     private readonly configService: ConfigService,
   ) {}
 
+  @Post('subscription')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Handle subscription webhook events' })
+  @ApiResponse({ status: 200, description: 'Subscription webhook processed' })
+  @ApiHeaders([
+    { name: 'x-api-key', description: 'Application API key' },
+    { name: 'x-subscription-id', description: 'Subscription UUID' },
+  ])
+  async handleSubscriptionWebhook(
+    @Headers('x-api-key') apiKey: string,
+    @Headers('x-subscription-id') subscriptionId: string,
+    @Body() payload: SubscriptionWebhookPayload,
+  ) {
+    const isValid = this.verifyApiKey(apiKey);
+
+    if (!isValid) {
+      this.logger.warn('Invalid subscription webhook API key');
+      throw new UnauthorizedException('Invalid API key');
+    }
+
+    this.logger.log(
+      `Processing subscription webhook: ${subscriptionId || payload.applicationSubscriptionId}, status: ${payload.status}`,
+    );
+
+    await this.billingService.handleSubscriptionWebhook(payload);
+
+    return { received: true };
+  }
+
   @Post('payment')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Handle payment app webhook events' })
-  @ApiResponse({ status: 200, description: 'Webhook processed' })
+  @ApiOperation({ summary: 'Handle payment-only webhook events' })
+  @ApiResponse({ status: 200, description: 'Payment webhook processed' })
   @ApiHeaders([
     { name: 'x-api-key', description: 'Application API key' },
     { name: 'x-payment-id', description: 'Payment UUID' },
-    { name: 'x-subscription-id', description: 'Subscription UUID' },
   ])
   async handlePaymentWebhook(
     @Headers('x-api-key') apiKey: string,
     @Headers('x-payment-id') paymentId: string,
-    @Headers('x-subscription-id') subscriptionId: string,
     @Body() payload: PaymentWebhookPayload,
   ) {
     const isValid = this.verifyApiKey(apiKey);
 
     if (!isValid) {
-      this.logger.warn('Invalid payment app webhook API key');
+      this.logger.warn('Invalid payment webhook API key');
       throw new UnauthorizedException('Invalid API key');
     }
 
     this.logger.log(
-      `Processing billing webhook: ${paymentId || subscriptionId}`,
+      `Processing payment webhook: ${paymentId || payload.paymentId || payload.externalId}, status: ${payload.status}`,
     );
 
-    if (subscriptionId || payload.applicationSubscriptionId) {
+    if (paymentId || payload.paymentId || payload.externalId) {
       await this.billingService.handlePaymentWebhook(payload);
-    } else if (paymentId || payload.paymentId) {
-      this.logger.log(
-        `Payment ${paymentId || payload.paymentId} status: ${payload.status}`,
-      );
     }
 
     return { received: true };

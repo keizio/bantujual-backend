@@ -24,7 +24,15 @@ export class SubscriptionHistory {
   plan: string;
 
   @Column({ default: 'active' })
-  status: 'active' | 'cancelled' | 'expired' | 'paused' | 'failed';
+  status:
+    | 'active'
+    | 'cancelled'
+    | 'expired'
+    | 'paused'
+    | 'failed'
+    | 'pending'
+    | 'trialing'
+    | 'past_due';
 
   @Column()
   startDate: Date;
