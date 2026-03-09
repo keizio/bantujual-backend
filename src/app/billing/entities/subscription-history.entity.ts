@@ -24,7 +24,7 @@ export class SubscriptionHistory {
   plan: string;
 
   @Column({ default: 'active' })
-  status: 'active' | 'cancelled' | 'expired';
+  status: 'active' | 'cancelled' | 'expired' | 'paused' | 'failed';
 
   @Column()
   startDate: Date;
@@ -37,6 +37,21 @@ export class SubscriptionHistory {
 
   @Column({ nullable: true })
   stripeSubscriptionId: string;
+
+  @Column({ nullable: true })
+  xenditSubscriptionId: string;
+
+  @Column({ nullable: true })
+  midtransSubscriptionId: string;
+
+  @Column({ nullable: true })
+  externalSubscriptionId: string;
+
+  @Column({ nullable: true, enum: ['XENDIT', 'MIDTRANS'] })
+  provider: 'XENDIT' | 'MIDTRANS';
+
+  @Column({ nullable: true })
+  paymentMethod: string;
 
   @Column({ nullable: true })
   eventType: string;

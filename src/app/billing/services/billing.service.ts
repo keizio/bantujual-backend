@@ -121,6 +121,8 @@ export class BillingService {
       'active',
       Number(freePlan.price),
       undefined,
+      undefined,
+      undefined,
       'free_subscription_created',
     );
 
@@ -288,6 +290,25 @@ export class BillingService {
 
     let subscription: Subscription;
 
+    const providerSpecificData = {
+      provider: dto.provider,
+      paymentMethod:
+        dto.provider === 'XENDIT'
+          ? dto.xenditPaymentMethod || 'CARD'
+          : dto.midtransPaymentMethod || 'credit_card',
+      billingCycle: 'MONTHLY' as const,
+      intervalCount: 1,
+      externalSubscriptionId: paymentSubscription.externalSubscriptionId,
+      xenditSubscriptionId:
+        dto.provider === 'XENDIT'
+          ? paymentSubscription.externalSubscriptionId
+          : undefined,
+      midtransSubscriptionId:
+        dto.provider === 'MIDTRANS'
+          ? paymentSubscription.externalSubscriptionId
+          : undefined,
+    };
+
     if (existingSubscription) {
       await this.subscriptionRepository.update(existingSubscription.id, {
         planId: plan.id,
@@ -300,7 +321,7 @@ export class BillingService {
           ? new Date(paymentSubscription.nextBillingDate)
           : undefined,
         amount: plan.price,
-        stripeSubscriptionId: paymentSubscription.externalSubscriptionId,
+        ...providerSpecificData,
       });
       subscription = (await this.subscriptionRepository.findOne({
         where: { id: existingSubscription.id },
@@ -318,7 +339,7 @@ export class BillingService {
           ? new Date(paymentSubscription.nextBillingDate)
           : undefined,
         amount: plan.price,
-        stripeSubscriptionId: paymentSubscription.externalSubscriptionId,
+        ...providerSpecificData,
       });
       await this.subscriptionRepository.save(subscription);
     }
@@ -329,6 +350,8 @@ export class BillingService {
       'active',
       Number(plan.price),
       paymentSubscription.externalSubscriptionId,
+      dto.provider,
+      providerSpecificData.paymentMethod,
       'payment_subscription_created',
     );
 
@@ -348,14 +371,30 @@ export class BillingService {
       throw new InternalServerErrorException('Payment app is not configured');
     }
 
-    if (subscription.stripeSubscriptionId) {
+    if (
+      subscription.provider === 'XENDIT' &&
+      subscription.xenditSubscriptionId
+    ) {
       try {
         await this.paymentClientService.cancelSubscription(
-          subscription.stripeSubscriptionId,
+          subscription.xenditSubscriptionId,
         );
       } catch (error) {
         this.logger.warn(
-          `Failed to cancel payment subscription: ${error.message}`,
+          `Failed to cancel Xendit subscription: ${error.message}`,
+        );
+      }
+    } else if (
+      subscription.provider === 'MIDTRANS' &&
+      subscription.midtransSubscriptionId
+    ) {
+      try {
+        await this.paymentClientService.cancelSubscription(
+          subscription.midtransSubscriptionId,
+        );
+      } catch (error) {
+        this.logger.warn(
+          `Failed to cancel Midtrans subscription: ${error.message}`,
         );
       }
     }
@@ -370,7 +409,9 @@ export class BillingService {
       subscription.plan?.name || 'Unknown',
       'cancelled',
       Number(subscription.amount),
-      subscription.stripeSubscriptionId,
+      subscription.externalSubscriptionId,
+      subscription.provider,
+      subscription.paymentMethod,
       'payment_subscription_cancelled',
     );
 
@@ -393,15 +434,33 @@ export class BillingService {
       throw new InternalServerErrorException('Payment app is not configured');
     }
 
-    if (subscription.stripeSubscriptionId) {
-      await this.paymentClientService.pauseSubscription(
-        subscription.stripeSubscriptionId,
-      );
+    const externalSubId =
+      subscription.provider === 'XENDIT'
+        ? subscription.xenditSubscriptionId
+        : subscription.midtransSubscriptionId;
+
+    if (externalSubId) {
+      if (subscription.provider === 'XENDIT') {
+        await this.paymentClientService.pauseSubscription(externalSubId);
+      } else if (subscription.provider === 'MIDTRANS') {
+        await this.paymentClientService.pauseSubscription(externalSubId);
+      }
     }
 
     await this.subscriptionRepository.update(subscription.id, {
-      status: 'cancelled',
+      status: 'paused',
     });
+
+    await this.createHistoryEntry(
+      userId,
+      subscription.plan?.name || 'Unknown',
+      'paused',
+      Number(subscription.amount),
+      subscription.externalSubscriptionId,
+      subscription.provider,
+      subscription.paymentMethod,
+      'payment_subscription_paused',
+    );
 
     const updated = await this.getCurrentSubscription(userId);
     if (!updated) {
@@ -422,15 +481,33 @@ export class BillingService {
       throw new InternalServerErrorException('Payment app is not configured');
     }
 
-    if (subscription.stripeSubscriptionId) {
-      await this.paymentClientService.resumeSubscription(
-        subscription.stripeSubscriptionId,
-      );
+    const externalSubId =
+      subscription.provider === 'XENDIT'
+        ? subscription.xenditSubscriptionId
+        : subscription.midtransSubscriptionId;
+
+    if (externalSubId) {
+      if (subscription.provider === 'XENDIT') {
+        await this.paymentClientService.resumeSubscription(externalSubId);
+      } else if (subscription.provider === 'MIDTRANS') {
+        await this.paymentClientService.resumeSubscription(externalSubId);
+      }
     }
 
     await this.subscriptionRepository.update(subscription.id, {
       status: 'active',
     });
+
+    await this.createHistoryEntry(
+      userId,
+      subscription.plan?.name || 'Unknown',
+      'active',
+      Number(subscription.amount),
+      subscription.externalSubscriptionId,
+      subscription.provider,
+      subscription.paymentMethod,
+      'payment_subscription_resumed',
+    );
 
     const updated = await this.getCurrentSubscription(userId);
     if (!updated) {
@@ -475,13 +552,26 @@ export class BillingService {
 
     let subscription: Subscription;
 
+    const providerData = {
+      provider: dto.provider,
+      externalSubscriptionId: paymentSubscription.externalId,
+      xenditSubscriptionId:
+        dto.provider === 'XENDIT' ? paymentSubscription.externalId : undefined,
+      midtransSubscriptionId:
+        dto.provider === 'MIDTRANS'
+          ? paymentSubscription.externalId
+          : undefined,
+      billingCycle: 'MONTHLY' as const,
+      intervalCount: 1,
+    };
+
     if (existingSubscription) {
       await this.subscriptionRepository.update(existingSubscription.id, {
         planId: plan.id,
         status: this.mapPaymentStatusToSubscription(paymentSubscription.status),
         startDate: new Date(paymentSubscription.createdAt),
         amount: plan.price,
-        stripeSubscriptionId: paymentSubscription.externalId,
+        ...providerData,
       });
       subscription = (await this.subscriptionRepository.findOne({
         where: { id: existingSubscription.id },
@@ -495,7 +585,7 @@ export class BillingService {
         endDate,
         nextBillingDate: endDate,
         amount: plan.price,
-        stripeSubscriptionId: paymentSubscription.externalId,
+        ...providerData,
       });
       await this.subscriptionRepository.save(subscription);
     }
@@ -506,6 +596,8 @@ export class BillingService {
       'active',
       Number(plan.price),
       paymentSubscription.externalId,
+      dto.provider,
+      undefined,
       'payment_link_created',
     );
 
@@ -595,7 +687,9 @@ export class BillingService {
           ? 'cancelled'
           : 'active',
       Number(subscription.amount),
-      subscription.stripeSubscriptionId,
+      subscription.externalSubscriptionId,
+      subscription.provider,
+      subscription.paymentMethod,
       `payment_webhook_${status.toLowerCase()}`,
     );
 
@@ -611,12 +705,13 @@ export class BillingService {
       case 'ACTIVE':
         return 'active';
       case 'PAUSED':
-        return 'cancelled';
+        return 'paused';
       case 'CANCELLED':
-      case 'EXPIRED':
         return 'cancelled';
+      case 'EXPIRED':
+        return 'expired';
       case 'FAILED':
-        return 'past_due';
+        return 'failed';
       default:
         return 'trialing';
     }
@@ -627,7 +722,9 @@ export class BillingService {
     plan: string,
     status: SubscriptionHistory['status'],
     amount: number,
-    stripeSubscriptionId: string | undefined,
+    externalSubscriptionId: string | undefined,
+    provider: 'XENDIT' | 'MIDTRANS' | undefined,
+    paymentMethod: string | undefined,
     eventType: string,
   ): Promise<void> {
     const history = this.historyRepository.create({
@@ -636,7 +733,14 @@ export class BillingService {
       status,
       startDate: new Date(),
       amount,
-      stripeSubscriptionId: stripeSubscriptionId || undefined,
+      stripeSubscriptionId: externalSubscriptionId,
+      xenditSubscriptionId:
+        provider === 'XENDIT' ? externalSubscriptionId : undefined,
+      midtransSubscriptionId:
+        provider === 'MIDTRANS' ? externalSubscriptionId : undefined,
+      externalSubscriptionId,
+      provider,
+      paymentMethod,
       eventType,
     });
     await this.historyRepository.save(history);

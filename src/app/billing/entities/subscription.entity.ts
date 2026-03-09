@@ -6,7 +6,6 @@ import {
   UpdateDateColumn,
   ManyToOne,
   JoinColumn,
-  OneToMany,
 } from 'typeorm';
 import { User } from '../../users/entities/user.entity';
 import { SubscriptionPlan } from './subscription-plan.entity';
@@ -33,7 +32,14 @@ export class Subscription {
   plan: SubscriptionPlan;
 
   @Column({ default: 'trialing' })
-  status: 'active' | 'cancelled' | 'expired' | 'trialing' | 'past_due';
+  status:
+    | 'active'
+    | 'cancelled'
+    | 'expired'
+    | 'trialing'
+    | 'past_due'
+    | 'paused'
+    | 'failed';
 
   @Column()
   startDate: Date;
@@ -51,7 +57,28 @@ export class Subscription {
   stripeSubscriptionId: string;
 
   @Column({ nullable: true })
+  xenditSubscriptionId: string;
+
+  @Column({ nullable: true })
+  midtransSubscriptionId: string;
+
+  @Column({ nullable: true })
+  externalSubscriptionId: string;
+
+  @Column({ nullable: true })
   stripeCustomerId: string;
+
+  @Column({ nullable: true, enum: ['XENDIT', 'MIDTRANS'] })
+  provider: 'XENDIT' | 'MIDTRANS';
+
+  @Column({ nullable: true })
+  paymentMethod: string;
+
+  @Column({ nullable: true, enum: ['DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY'] })
+  billingCycle: 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'YEARLY';
+
+  @Column({ type: 'int', default: 1 })
+  intervalCount: number;
 
   @Column({ nullable: true })
   stripePriceId: string;
