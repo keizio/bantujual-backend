@@ -249,11 +249,6 @@ export class SavePaymentMethodDto {
   @IsEnum(['XENDIT', 'MIDTRANS'])
   provider: 'XENDIT' | 'MIDTRANS';
 
-  @ApiPropertyOptional({ example: 'CARDS' })
-  @IsOptional()
-  @IsString()
-  xenditChannelCode?: string;
-
   @ApiPropertyOptional()
   @IsOptional()
   @ValidateNested()
