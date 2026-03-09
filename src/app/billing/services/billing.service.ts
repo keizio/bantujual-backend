@@ -512,7 +512,7 @@ export class BillingService {
 
     if (result.status === 'SUCCESS' || result.status === 'ACTIVE') {
       const existingMethods = await this.getPaymentMethods(userId);
-      const isDefault = existingMethods.length === 0;
+      const isDefault = dto.setAsDefault ?? existingMethods.length === 0;
 
       await this.addPaymentMethod(userId, {
         stripePaymentMethodId:

@@ -282,6 +282,11 @@ export class SavePaymentMethodDto {
   @IsOptional()
   @IsString()
   cardExpYear?: string;
+
+  @ApiPropertyOptional({ example: true })
+  @IsOptional()
+  @IsBoolean()
+  setAsDefault?: boolean;
 }
 
 export class CreatePaymentLinkDto {
