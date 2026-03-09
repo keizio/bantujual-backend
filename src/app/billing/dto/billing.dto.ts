@@ -34,7 +34,15 @@ export class CancelSubscriptionDto {
 export class CreatePaymentMethodDto {
   @IsString()
   @IsNotEmpty()
-  stripePaymentMethodId: string;
+  tokenId: string;
+
+  @IsString()
+  @IsOptional()
+  last4?: string;
+
+  @IsString()
+  @IsOptional()
+  cardBrand?: string;
 
   @IsBoolean()
   @IsOptional()

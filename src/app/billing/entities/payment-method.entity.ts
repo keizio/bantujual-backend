@@ -43,10 +43,7 @@ export class PaymentMethod {
   isDefault: boolean;
 
   @Column({ nullable: true })
-  stripePaymentMethodId: string;
-
-  @Column({ nullable: true })
-  stripeCustomerId: string;
+  tokenId: string;
 
   @Column({ default: true })
   isActive: boolean;

@@ -55,6 +55,39 @@ export class BillingService {
     });
   }
 
+  private detectCardBrand(cardNumber: string): string {
+    const cleaned = cardNumber.replace(/\D/g, '');
+
+    if (/^4/.test(cleaned)) {
+      return 'Visa';
+    }
+    if (/^5[1-5]/.test(cleaned) || /^2[2-7]/.test(cleaned)) {
+      return 'Mastercard';
+    }
+    if (/^3[47]/.test(cleaned)) {
+      return 'Amex';
+    }
+    if (/^6(?:011|5)/.test(cleaned)) {
+      return 'Discover';
+    }
+    if (/^3(?:0[0-5]|[68])/.test(cleaned)) {
+      return 'Diners';
+    }
+    if (/^(?:2131|1800|35)/.test(cleaned)) {
+      return 'JCB';
+    }
+    if (/^62/.test(cleaned)) {
+      return 'UnionPay';
+    }
+
+    return 'unknown';
+  }
+
+  private extractLast4(cardNumber: string): string {
+    const cleaned = cardNumber.replace(/\D/g, '');
+    return cleaned.slice(-4);
+  }
+
   async createFreeSubscription(userId: string): Promise<Subscription> {
     const freePlan = await this.getFreePlan();
     if (!freePlan) {
@@ -150,8 +183,6 @@ export class BillingService {
     userId: string,
     dto: CreatePaymentMethodDto,
   ): Promise<PaymentMethod> {
-    const existingSubscription = await this.getCurrentSubscription(userId);
-
     if (dto.setAsDefault) {
       await this.paymentMethodRepository.update(
         { userId, isDefault: true },
@@ -163,11 +194,10 @@ export class BillingService {
       userId,
       type: 'card',
       provider: 'payment_app',
-      last4: '****',
-      brand: 'unknown',
+      last4: dto.last4 || '****',
+      brand: dto.cardBrand || 'unknown',
       isDefault: dto.setAsDefault || false,
-      stripePaymentMethodId: dto.stripePaymentMethodId,
-      stripeCustomerId: existingSubscription?.stripeCustomerId,
+      tokenId: dto.tokenId,
     });
 
     return this.paymentMethodRepository.save(paymentMethod);
@@ -514,9 +544,15 @@ export class BillingService {
       const existingMethods = await this.getPaymentMethods(userId);
       const isDefault = dto.setAsDefault ?? existingMethods.length === 0;
 
+      const cardBrand = dto.cardNumber
+        ? this.detectCardBrand(dto.cardNumber)
+        : 'unknown';
+      const last4 = dto.cardNumber ? this.extractLast4(dto.cardNumber) : '****';
+
       await this.addPaymentMethod(userId, {
-        stripePaymentMethodId:
-          result.paymentTokenId || result.savedTokenId || '',
+        tokenId: result.paymentTokenId || result.savedTokenId || '',
+        cardBrand,
+        last4,
         setAsDefault: isDefault,
       } as CreatePaymentMethodDto);
     }
